@@ -219,6 +219,10 @@ class Diagnoser:
         """Return a Claude diagnosis dict, or None (caller keeps the rule-based one)."""
         if not self.available:
             return None
+        from . import licensing
+        if not licensing.allows("ai"):
+            self.last_error = "Claude AI needs a Prahari licence"
+            return None
         if not self._budget_ok():
             self.last_error = "hourly AI limit reached - rule-based diagnosis kept"
             return None
@@ -244,6 +248,9 @@ class Diagnoser:
 
     def ask(self, question, snapshot, history=None):
         """Free-form question about the live data. Returns (answer, source)."""
+        from . import licensing
+        if not licensing.allows("ai"):
+            return ("Claude AI needs a Prahari licence (" + licensing.summary()["state"] + ").", "off")
         question = (question or "").strip()[:2000]
         if not question:
             return "Ask a question about the network.", "none"

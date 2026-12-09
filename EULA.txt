@@ -18,8 +18,10 @@ service at https://prahari.essensai.workers.dev/terms (they take precedence over
    permitted only on networks your organisation owns or has written authority to administer.
    Scanning networks you do not control may be illegal.
 
-4. WHEN A PLAN ENDS. Prahari keeps watching the network where it is installed, but after a 7-day
-   grace period it stops reporting to the Prahari portal and receives no updates until renewed.
+4. WHEN A PLAN ENDS. After a 7-day grace period Prahari keeps watching the devices it knows, keeps
+   alerting and keeps its history, but scanning, SNMP detail, sensors and the other features pause, the
+   portal stops taking its reports and no updates are delivered, until the plan is renewed. A copy with
+   no plan and no licence file has a 30-day free trial. Sites without internet use a signed licence file.
 
 5. NO WARRANTY. Prahari is provided "as is". It is an aid to an administrator, not a substitute for
    one: a diagnosis, a device classification or an availability figure can be wrong, and you must

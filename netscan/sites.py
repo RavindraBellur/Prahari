@@ -250,6 +250,15 @@ def _compact_device(d):
             "gw": bool(d.get("is_gateway"))}
 
 
+def _keep_licence_doc(reply):
+    """The portal signs this organisation's plan into every reply (Prahari 1.41+): keep it for the feature checks."""
+    doc = reply.get("licence_doc") if isinstance(reply, dict) else None
+    if doc:
+        from . import licensing
+        if licensing.from_portal(doc):
+            licensing.refresh()
+
+
 class BranchReporter(threading.Thread):
     """Runs on a branch: pushes the summary to the hub."""
 
@@ -317,6 +326,7 @@ class BranchReporter(threading.Thread):
                 except Exception:
                     reply = {}
                 self.licence = reply.get("licence") or {"state": "expired"}
+                _keep_licence_doc(reply)
                 self.last_error = reply.get("error") or "the Prahari licence of this organisation has ended - renew it on the portal"
                 if not getattr(self, "_told_licence", False):
                     print("\n  PRAHARI LICENCE: " + self.last_error + "\n")
@@ -350,6 +360,7 @@ class BranchReporter(threading.Thread):
                 if isinstance(reply.get("licence"), dict):
                     self.licence = reply["licence"]
                     self._told_licence = False
+                _keep_licence_doc(reply)
                 maybe_setup_tailscale(reply, self.scanner, log=self.log)
                 upgrade_mod.pending_update(reply, url, log=self.log, token=token)
             except Exception as exc:

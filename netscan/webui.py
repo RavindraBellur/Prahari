@@ -17,6 +17,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
 
 from . import apitokens, auth, netguard, oidc as oidc_mod, settings, store, totp, tlsutil
+from . import __version__ as PRAHARI_VERSION
 
 CSS = r"""
 :root{
@@ -284,7 +285,7 @@ function viewOverview(){
   var sb=((d.branch||{}).standby)?'<div class="card" style="margin-bottom:14px;border-color:#e0a02c"><h2>Standby - not monitoring</h2>'+
     '<div class="small">'+esc(d.branch.standby)+'</div><div class="small muted" style="margin-top:6px">Close this Prahari, or leave it running as a spare: '+
     'it takes over by itself if the other one stops.</div></div>':'';
-  return licenceBox(d.branch||{})+sb+portalBox+'<div class="kpis">'+
+  return licenceBox(d.licence||{})+sb+portalBox+'<div class="kpis">'+
     kpi('Devices monitored',h.monitored||0,(h.up||0)+' up · '+(h.degraded||0)+' degraded · '+(h.down||0)+' down')+
     kpi('Open incidents',h.open_incidents||0,(h.critical||0)+' critical')+
     kpi('Internet down',bps(t.total_down_bps||0),'up '+bps(t.total_up_bps||0)+' · '+(t.source||'no flow'))+
@@ -1694,11 +1695,10 @@ function testHeartbeat(){
   });
 }
 function portalAge(a){ if(a==null) return ''; a=Math.round(a); return a<90?a+' s':Math.round(a/60)+' min'; }
-function licenceBox(br){var l=br.licence;if(!l||!l.state||l.state==='internal')return '';
-  var d=l.days_left,when=l.until?new Date(l.until).toLocaleDateString():'',go=' Renew on the <a href="https://prahari.essensai.workers.dev/#billing" target="_blank" rel="noopener">Prahari portal</a> (Plan &amp; billing).';
-  if(l.state==='expired')return '<div class="card" style="margin-bottom:14px;border-color:#e05252"><h2>Prahari licence ended</h2><div class="small">This location still watches the network here, but it no longer reports to the portal and gets no updates.'+go+'</div></div>';
-  if(l.state==='grace')return '<div class="card" style="margin-bottom:14px;border-color:#e0a02c"><h2>Prahari licence ended on '+esc(when)+'</h2><div class="small">Reports to the portal continue for a few more days.'+go+'</div></div>';
-  if(d!=null&&d<=7)return '<div class="card" style="margin-bottom:14px;border-color:#e0a02c;padding:10px 14px"><span class="small"><b>'+(l.state==='trial'?'Free trial':'Prahari plan')+' ends in '+esc(d)+' day'+(d===1?'':'s')+'</b> ('+esc(when)+').'+go+'</span></div>';
+function licenceBox(l){if(!l||!l.state)return '';var d=l.days_left,go=' <a href="/licence">Licence</a> &middot; <a href="https://prahari.essensai.workers.dev/#billing" target="_blank" rel="noopener">Plan &amp; billing</a>';
+  if(l.state==='expired'||l.state==='invalid'||l.state==='clock')return '<div class="card" style="margin-bottom:14px;border-color:#e05252"><h2>Prahari licence</h2><div class="small">'+esc(l.message)+'</div><div class="small" style="margin-top:6px">'+go+'</div></div>';
+  if(l.state==='grace')return '<div class="card" style="margin-bottom:14px;border-color:#e0a02c"><h2>Prahari licence ended</h2><div class="small">'+esc(l.message)+'</div><div class="small" style="margin-top:6px">'+go+'</div></div>';
+  if((l.state==='trial'||l.state==='licensed')&&d!=null&&d<=7)return '<div class="card" style="margin-bottom:14px;border-color:#e0a02c;padding:10px 14px"><span class="small"><b>'+esc(l.message)+'</b>'+go+'</span></div>';
   return '';}
 function portalStatusHTML(){
   var st=(S.data||{}).settings||{}, br=(S.data||{}).branch||{};
@@ -2150,7 +2150,7 @@ def login_page(error="", sso=None, pending="", who=""):
     form = form.replace("__WINHINT__", hint)
     return (LOGIN_HTML.replace("__CSS__", CSS).replace("__LOGIN_CSS__", LOGIN_CSS)
             .replace("__ERROR__", err).replace("__SSO__", block).replace("__FORM__", form)
-            .replace("__VERSION__", "1.38.2"))
+            .replace("__VERSION__", PRAHARI_VERSION))
 
 
 def app_page(version):
@@ -2191,7 +2191,7 @@ MAX_BODY = 2 * 1024 * 1024      # 2 MB: the biggest real request (a branch repor
 class Handler(BaseHTTPRequestHandler):
     server_version = "Prahari"
     scanner = None
-    version = "1.5.0"
+    version = PRAHARI_VERSION
     auth_enabled = False
     session_hours = 12
     tls_active = False
@@ -2355,6 +2355,10 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(302, b"", "text/plain",
                               {"Location": "/login" if self.auth_enabled else "/",
                                "Set-Cookie": "ns_session=; Path=/; Max-Age=0"})
+        from . import licensing
+        if not licensing.allows("api"):
+            self._send(402, "API access needs a Prahari licence", "text/plain")
+            return
         if path.startswith("/api/v1/"):
             token = ""
             authz = self.headers.get("Authorization") or ""
@@ -2464,6 +2468,10 @@ class Handler(BaseHTTPRequestHandler):
             if user is None:
                 self._send(401, "sign in required", "text/plain")
                 return
+            from . import licensing
+            if not licensing.allows("sla_pdf"):
+                self._send(402, "the SLA PDF needs a Prahari licence", "text/plain")
+                return
             from . import sla as sla_mod
             month = (parse_qs(parsed.query).get("month") or [""])[0]
             try:
@@ -2482,6 +2490,14 @@ class Handler(BaseHTTPRequestHandler):
             except Exception as exc:
                 self._send(500, f"report failed: {exc}", "text/plain")
                 return
+        if path == "/licence":
+            user = self._user()
+            if user is None:
+                self._send(401, "sign in required", "text/plain")
+                return
+            from . import licensing as lic
+            self._send(200, licence_page(lic.status()), "text/html; charset=utf-8")
+            return
         if path == "/limits.md":
             if self._guard() is None:
                 return
@@ -2706,6 +2722,10 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(200, json.dumps({"ok": True}), extra={
                 "Set-Cookie": f"ns_session={token}; Path=/; HttpOnly; SameSite=Strict"
                               + ("; Secure" if self.tls_active else "")})
+        from . import licensing
+        if not licensing.allows("api"):
+            self._send(402, "API access needs a Prahari licence", "text/plain")
+            return
         if path.startswith("/api/v1/"):
             token = ""
             authz = self.headers.get("Authorization") or ""
@@ -2764,6 +2784,23 @@ class Handler(BaseHTTPRequestHandler):
             self.scanner.audit(who, "remote " + str(payload.get("action", "")),
                                f"{payload.get('ip','')} -> {result.get('message','')[:60]}")
             return self._json(result)
+        if path == "/api/licence":
+            if not self._need("settings", user):
+                return
+            from . import licensing as lic
+            text = str((payload or {}).get("licence") or "").strip()
+            if text.lower() in ("remove", "delete", "uninstall"):
+                lic.remove()
+                lic.refresh()
+                return self._json({"ok": True, "message": "licence removed",
+                                   "status": lic.summary()})
+            ok, msg = lic.install(text)
+            lic.refresh()
+            sc = getattr(self, "scanner", None)
+            if ok and sc is not None and hasattr(sc, "audit"):
+                sc.audit(user.get("user") if isinstance(user, dict) else "local",
+                         "licence.install", msg)
+            return self._json({"ok": ok, "message": msg, "status": lic.summary()})
         if path == "/api/settings":
             if not self._need("settings", user):
                 return
@@ -3272,20 +3309,64 @@ def open_dashboard(url, app_mode=True):
     return "none"
 
 
-def lan_urls(port, host="127.0.0.1"):
+def lan_urls(port, host="127.0.0.1", scheme="http"):
     from . import netinfo
-    urls = {"local": f"http://127.0.0.1:{port}/", "lan": "", "bind": host}
+    urls = {"local": f"{scheme}://127.0.0.1:{port}/", "lan": "", "bind": host}
     try:
         ip = netinfo.primary_ipv4()
         if ip and not ip.startswith("127."):
-            urls["lan"] = f"http://{ip}:{port}/"
+            urls["lan"] = f"{scheme}://{ip}:{port}/"
     except Exception:
         pass
     return urls
 
 
-def serve(scanner, host="127.0.0.1", port=8777, version="1.38.2", open_browser=True,
+def licence_page(snap):
+    """The Licence page: where this copy's licence comes from, what it covers, and a box to paste a licence file."""
+    from html import escape as esc
+    from . import licensing as lic
+    on = set(snap.get("features") or ())
+    rows = "".join("<tr><td>" + esc(lic.FEATURE_LABELS[f]) + "</td><td class='" + ("y" if f in on else "n") + "'>"
+                   + ("on" if f in on else "paused") + "</td></tr>"
+                   for f in sorted(lic.FEATURE_LABELS, key=lambda k: (k not in lic.CORE, lic.FEATURE_LABELS[k])))
+    src = {"portal": "your plan on the Prahari portal", "file": "a licence file installed on this PC",
+           "trial": "the free trial on this PC"}.get(snap.get("source"), "none")
+    state = snap.get("state") or ""
+    colour = {"licensed": "#2fbf71", "trial": "#4c8ef7", "grace": "#e8a33d"}.get(state, "#f0605d")
+    return (
+        "<!doctype html><html><head><meta charset='utf-8'><title>Prahari licence</title>"
+        "<meta name='viewport' content='width=device-width,initial-scale=1'>"
+        "<style>body{font:15px/1.5 system-ui,Segoe UI,sans-serif;max-width:760px;margin:40px auto;padding:0 16px;"
+        "background:#0f1720;color:#dbe6f0}h1{font-size:20px}a{color:#7ee2a8}table{width:100%;border-collapse:collapse;margin:14px 0}"
+        "td{padding:5px 6px;border-bottom:1px solid #1e2a36}td:last-child{text-align:right}.y{color:#7ee2a8}.n{color:#f4c987}"
+        "textarea{width:100%;height:130px;background:#0b1219;color:#dbe6f0;border:1px solid #24313f;border-radius:6px;padding:8px;"
+        "font-family:ui-monospace,Consolas,monospace;font-size:12px}button{margin-top:10px;padding:9px 16px;border:0;border-radius:6px;"
+        "background:#2f9e57;color:#fff;font-size:14px;cursor:pointer}.muted{color:#8ba0b5}.st{border-left:4px solid " + colour + ";"
+        "padding:8px 12px;background:#131d27;border-radius:6px}</style></head><body>"
+        "<p><a href='/'>&larr; Dashboard</a></p><h1>Prahari licence</h1>"
+        "<div class='st'><b>" + esc(snap.get("message") or "") + "</b><div class='muted'>From " + esc(src)
+        + (" &middot; " + esc(snap.get("customer")) if snap.get("customer") else "")
+        + (" &middot; " + str(int(snap.get("sites") or 0)) + " location(s)" if snap.get("source") in ("portal", "file") else "")
+        + "</div></div>"
+        "<p class='muted'>Connected to the Prahari portal? Your plan arrives here by itself. Plans and renewals: "
+        "<a href='https://prahari.essensai.workers.dev/#billing' target='_blank' rel='noopener'>Plan &amp; billing</a> on the portal.</p>"
+        "<table>" + rows + "</table>"
+        "<h2 style='font-size:16px'>Licence file (sites without internet)</h2>"
+        "<p class='muted'>Paste the licence file Prahari sent you and press Install. It is checked on this PC; nothing is sent anywhere.</p>"
+        "<textarea id='lic' placeholder='{\"payload\": \"...\", \"sig\": \"...\"}'></textarea>"
+        "<button id='b'>Install licence</button> <span id='m' class='muted'></span>"
+        "<script>document.getElementById('b').onclick=function(){var m=document.getElementById('m');m.textContent='checking...';"
+        "fetch('/api/licence',{method:'POST',headers:{'Content-Type':'application/json','X-NS':'1'},"
+        "body:JSON.stringify({licence:document.getElementById('lic').value})}).then(function(r){return r.json()})"
+        ".then(function(j){m.textContent=j.message||'';if(j.ok)setTimeout(function(){location.reload()},1200);})"
+        ".catch(function(){m.textContent='could not reach Prahari';});};</script>"
+        "</body></html>"
+    )
+
+
+def serve(scanner, host="127.0.0.1", port=8777, version=None, open_browser=True,
           app_mode=True, auth_enabled=False, session_hours=12, tls=None):
+    version = version or PRAHARI_VERSION
     client = None
     client_error = ""
     oidc_cfg = settings.get("oidc") or {}

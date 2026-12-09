@@ -85,6 +85,10 @@ class Scanner:
     # ---- lifecycle --------------------------------------------------------
 
     def start_scan(self):
+        from . import licensing
+        if not licensing.allows("discovery"):
+            self.log("scanning needs a Prahari licence: " + licensing.summary()["message"])
+            return False
         with self.lock:
             if self.status.get("scan_running"):
                 return False
@@ -287,6 +291,9 @@ class Scanner:
 
     def check_default_passwords(self):
         """Run the factory-password check in the background (it takes seconds per device)."""
+        from . import licensing
+        if not licensing.allows("remediation"):
+            return dict(self.defaults_state, error="the factory-password check needs a Prahari licence")
         if self.defaults_state.get("state") == "running":
             return self.defaults_state
         cfg = settings.load()
@@ -322,6 +329,9 @@ class Scanner:
         try:
             with self.lock:
                 devices = list(self.devices.values())
+            from . import licensing
+            if not licensing.allows("topology"):
+                return self.topology
             self.topology = topology_mod.build(devices)
         except Exception as exc:
             self.topology = dict(self.topology, error=str(exc)[:120])
@@ -330,6 +340,9 @@ class Scanner:
     def run_sensors(self, wait=False):
         """Poll the user-defined sensors in their own thread, so a slow website never delays
         the device poll. Returns the changes when wait=True (tests), else None."""
+        from . import licensing
+        if not licensing.allows("sensors"):
+            return [] if wait else None
         if getattr(self, "_sensor_thread", None) is not None and self._sensor_thread.is_alive():
             return None
         result = {}
@@ -446,6 +459,9 @@ class Scanner:
 
     def refresh_systems(self, wait=False):
         """This PC and every server answering SNMP, in a thread (SNMP walks take seconds)."""
+        from . import licensing
+        if not licensing.allows("snmp"):
+            return None
         from . import systems as systems_mod
         if self._systems_thread is not None and self._systems_thread.is_alive():
             return None
@@ -486,6 +502,9 @@ class Scanner:
 
     def run_config_backup(self, wait=False):
         """Pull switch/router/firewall configs in a thread (SSH can be slow)."""
+        from . import licensing
+        if not licensing.allows("config_backup"):
+            return None
         from . import configbackup
         if self._config_backup_thread is not None and self._config_backup_thread.is_alive():
             return None
@@ -511,6 +530,9 @@ class Scanner:
     def refresh_wifi(self):
         """Called by the poller every few minutes: read the APs' dot11 counters."""
         try:
+            from . import licensing
+            if not licensing.allows("wifi"):
+                return self.wifi_state
             if not (settings.get("wifi") or {}).get("enabled", True):
                 return self.wifi_state
             with self.lock:
@@ -640,6 +662,7 @@ class Scanner:
                           "error": self.telegram.last_error} if self.telegram
                          else {"enabled": False}),
             "branch": self.branch_reporter.status() if self.branch_reporter else {},
+            "licence": _licence_summary(),
             "settings": settings.public_view(),
             "users": store.list_users(),
             "site": cfg.get("site_name") or "",
@@ -976,3 +999,11 @@ def _counts(devices):
         counts[dev.get("type", "unknown")] = counts.get(dev.get("type", "unknown"), 0) + 1
     counts["total"] = len(devices)
     return counts
+
+
+def _licence_summary():
+    try:
+        from . import licensing
+        return licensing.summary()
+    except Exception as exc:  # the dashboard must load even if the licence check fails
+        return {"state": "", "message": str(exc)[:120]}

@@ -2,7 +2,7 @@
 
 A tool that hides its limits is worse than one that does not have them. Everything below is
 true of this release as shipped. Where a limit is a choice it says so; where something is
-untested it says that too. (Adapted from the parallel Prahari copy's list and corrected for Prahari.)
+untested it says that too. (Corrected for 1.41.)
 
 ---
 
@@ -48,8 +48,10 @@ The first month on a real network will find things. Report them; each one become
 - **The hub is one PC.** No clustering. Branches keep monitoring and queue alerts if the hub
   dies; the outside heartbeat tells you it went dark.
 - **SQLite, not a server database.** Measured fine at 100 sites; not for thousands.
-- **No config backup or drift detection**, no vendor APIs (UniFi, Omada, Aruba Central) —
-  standard SNMP only. No deep packet inspection, by design.
+- **Config backup is built; a drift policy is not.** `configbackup.py` pulls a running config
+  over key-only SSH and alerts when it changes, with the exact lines kept; there is no baseline
+  approval workflow on top. No vendor APIs (UniFi, Omada, Aruba Central) — standard SNMP only.
+  No deep packet inspection, by design.
 - **"Who is using the internet" needs flow export from the router**; without it the console
   says `source: none` rather than inventing numbers.
 - **Sessions live in memory.** A restart or an update signs everyone out.
@@ -126,14 +128,29 @@ The port scan, posture checks and factory-password check are for networks you ow
 administer (EULA section 7). The hardening plan is advice: closing a port can break a device —
 test on one site before a hundred.
 
-## 7. Missing outright
+## 7. Licence and trial
+
+- **Where the licence comes from.** A copy connected to the Prahari portal gets its organisation's plan,
+  signed (Ed25519), with every report reply and keeps it, so a short internet outage changes nothing. A site
+  without internet uses a signed licence file (`/licence` page or `--install-licence`). A copy with neither has
+  a 30-day trial from its first run; the start date lives in the database, so deleting a file does not restart it.
+- **One plan, every feature.** No editions.
+- **Never dark.** After the plan's end date and 7 days of grace, Prahari keeps watching the devices it knows,
+  keeps alerting and keeps its history; scanning, SNMP detail, sensors, topology, AI, the active features,
+  config backup, SSO and the API pause until a licence is back. It keeps reporting to the portal, which is how a
+  renewed plan reaches it.
+- **A clock wound back is caught** (the latest time ever seen is kept in the database) and treated as unlicensed.
+- **A determined person can patch the check out**, as with any software that runs on the customer's PC. The
+  licence keeps an honest customer from running one copy in five offices; it is not copy protection.
+
+## 8. Missing outright
 
 | Missing | What to do |
 |---|---|
 | Code-signing certificate | buy one, then `sign_build.bat` |
 | External penetration test | hire a tester; give them this file first |
 | High availability | keep the heartbeat on and the database backed up |
-| Config backup / drift, SNMPv3 SET, native mobile app | not built — the console installs as a phone app (PWA) |
+| SNMPv3 SET, drift approval workflow, native mobile app | not built — the console installs as a phone app (PWA) |
 | Support contract with an SLA | a separate agreement |
 
 *If a limit here matters to you, name it. A named gap is cheaper to close than a general worry.*

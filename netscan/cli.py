@@ -25,7 +25,7 @@ sys.path.insert(0, APP_DIR)
 
 
 def _early_home():
-    """--home DIR: use DIR\.prahari for data. Set before netscan is imported, because its modules read the
+    """--home DIR: use DIR\\.prahari for data. Set before netscan is imported, because its modules read the
     home folder at import. The background task uses it to keep the data of the person who set it up."""
     if "--home" in sys.argv:
         i = sys.argv.index("--home")
@@ -200,6 +200,9 @@ def main(argv=None):
     parser.add_argument("--config-backup", action="store_true",
                         help="back up the switch/router configs listed in Settings now, then exit")
     parser.add_argument("--limits", action="store_true", help="print the known limits of this build and exit")
+    parser.add_argument("--licence", action="store_true", help="print this copy's licence (where from, until when, what it covers) and exit")
+    parser.add_argument("--machine-id", action="store_true", help="print this PC's id, for a licence file bound to it, and exit")
+    parser.add_argument("--install-licence", metavar="FILE", help="install a Prahari licence file (for a site without internet) and exit")
     args = parser.parse_args(argv)
     from netscan import service as service_mod
     if args.background:
@@ -233,6 +236,28 @@ def main(argv=None):
             service_mod.ensure_shortcut(args.port)   # installs set up before 1.34.1 get the icon too
         except Exception:
             pass
+
+    if args.machine_id:
+        from netscan import licensing
+        print(licensing.machine_fingerprint())
+        return 0
+
+    if args.install_licence:
+        from netscan import licensing
+        ok, msg = licensing.install(args.install_licence)
+        print("  " + msg)
+        return 0 if ok else 1
+
+    if args.licence:
+        from netscan import licensing
+        snap = licensing.status()
+        print(f"  state    : {snap['state']} (from {snap.get('source') or '-'})")
+        print(f"  customer : {snap.get('customer') or '-'}")
+        print(f"  sites    : {snap.get('sites') or '-'}")
+        print(f"  until    : {snap.get('expires') or '-'}")
+        print(f"  features : {'all' if snap['all_features'] else 'core only (' + ', '.join(snap['features']) + ')'}")
+        print(f"  {snap['message']}")
+        return 0
 
     if args.selftest_update:
         return updater_mod.selftest()
@@ -681,6 +706,11 @@ def main(argv=None):
         return 1
 
     port = getattr(httpd, "dashboard_port", args.port)
+    try:
+        from netscan import licensing as _licensing
+        print("  LICENCE: " + _licensing.summary()["message"])
+    except Exception as exc:
+        print(f"  LICENCE: could not be checked ({exc})")
     urls = webui.lan_urls(port)
     print()
     print("  " + "-" * 56)

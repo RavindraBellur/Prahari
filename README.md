@@ -22,6 +22,15 @@ Windows 10/11 and Server; also runs on Linux/macOS.
 
 ---
 
+## What's new in 1.41.0 — the licence inside Prahari
+
+- **Prahari follows your plan on the portal.** Every report reply carries your organisation's plan, signed, and Prahari keeps it - a short internet outage changes nothing.
+- **Sites without internet** get a signed licence file: paste it on the new Licence page (dashboard -> /licence) or run Prahari.exe --install-licence FILE.
+- **A copy with neither** has a 30-day free trial. After a plan or trial ends (plus 7 days), Prahari keeps watching known devices and alerting; scanning, SNMP detail, sensors and the other features pause until renewal. It never goes dark.
+- New commands: --licence (what this copy may do), --install-licence, --machine-id.
+- Fixed: the dashboard and the API reported an old version number (1.38.2 / 1.5.0) instead of the real one.
+- With thanks to the 1.39.1 review: licence checks, LIMITS corrections and the sales documents in docs/.
+
 ## What's new in 1.40.0 — plans, and updates through the portal
 
 - **Updates come through the Prahari portal**, using the organisation key Prahari already has. They are the same signed releases, and Prahari still checks every signature. GitHub directly remains the fallback for copies that are not connected to the portal.
