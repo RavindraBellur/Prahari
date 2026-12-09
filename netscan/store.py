@@ -1,6 +1,6 @@
 """Persistent storage: devices, labels, health samples, incidents, events, users.
 
-SQLite, one file in %USERPROFILE%\\.netsentinel\\netsentinel.db. Every call is
+SQLite, one file in %USERPROFILE%\\.prahari\\prahari.db. Every call is
 best-effort: a broken database must never stop monitoring.
 """
 
@@ -15,8 +15,8 @@ import sqlite3
 import threading
 import time
 
-DB_DIR = os.path.join(os.path.expanduser("~"), ".netsentinel")
-DB_PATH = os.path.join(DB_DIR, "netsentinel.db")
+from . import paths
+from .paths import DATA_DIR as DB_DIR, DB_PATH  # noqa: E402
 _lock = threading.RLock()
 
 SCHEMA = """
@@ -130,7 +130,7 @@ def _exec(sql, params=(), fetch=False):
             conn.commit()
             return rows
         except Exception as exc:
-            if os.environ.get("NETSENTINEL_DEBUG"):
+            if paths.env("DEBUG"):
                 print("store error:", exc)
             return [] if fetch else False
 

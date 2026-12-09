@@ -32,15 +32,43 @@ SAFE_ACTIONS = {"poe_bounce"}
 OID_POE_ADMIN_ENABLE = "1.3.6.1.2.1.105.1.1.1.1.3"
 
 
-def _window(cfg):
-    window = (cfg.get("remediation") or {}).get("window") or "01:00-06:00"
+DEFAULT_WINDOW = "01:00-06:00"
+
+
+def parse_window(text):
+    """'HH:MM-HH:MM' -> (start_minute, end_minute); raises ValueError on anything else."""
     try:
-        start, end = window.split("-")
-        sh, sm = (int(x) for x in start.split(":"))
-        eh, em = (int(x) for x in end.split(":"))
-        return sh * 60 + sm, eh * 60 + em
+        start, end = str(text).replace(" ", "").split("-")
+        out = []
+        for part in (start, end):
+            h, m = (int(x) for x in part.split(":"))
+            if not (0 <= h <= 23 and 0 <= m <= 59):
+                raise ValueError
+            out.append(h * 60 + m)
+        return out[0], out[1]
     except Exception:
-        return 60, 360
+        raise ValueError(f"maintenance window '{text}' is not HH:MM-HH:MM (for example 01:00-06:00)")
+
+
+def window_problem(text):
+    """'' if the window text is usable, else a message for the person typing it."""
+    if not text:
+        return ""
+    try:
+        parse_window(text)
+        return ""
+    except ValueError as e:
+        return str(e)
+
+
+def _window(cfg):
+    # A bad value can only arrive by editing the settings file by hand (the Settings page
+    # refuses it); fall back to the default, which never widens the window.
+    window = (cfg.get("remediation") or {}).get("window") or DEFAULT_WINDOW
+    try:
+        return parse_window(window)
+    except ValueError:
+        return parse_window(DEFAULT_WINDOW)
 
 
 def allowed_now(cfg, when=None):
@@ -121,7 +149,8 @@ def status():
     cfg = settings.load()
     rem = cfg.get("remediation") or {}
     return {"enabled": bool(rem.get("enabled")), "dry_run": bool(rem.get("dry_run", True)),
-            "window": rem.get("window") or "01:00-06:00",
+            "window": rem.get("window") or DEFAULT_WINDOW,
+            "window_problem": window_problem(rem.get("window")),
             "allow_ips": rem.get("allow_ips") or [],
             "inside_window": allowed_now(cfg),
             "actions": sorted(SAFE_ACTIONS)}

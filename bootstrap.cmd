@@ -72,7 +72,7 @@ if exist "%SRC%\Prahari-app.zip" (
 )
 
 cd /d "%TARGET%"
-if not exist "netsentinel.py" (
+if not exist "prahari.py" (
   echo   The application files are missing from "%TARGET%".
   pause
   exit /b 1
@@ -147,7 +147,7 @@ echo.
 rem ---- 3b. optional Tailscale -------------------------------------------
 if not "%~1"=="" (
   echo   Setting up Tailscale ^(private remote access, no port-forward^) ...
-  ".venv\Scripts\python.exe" netsentinel.py --install-tailscale %*
+  ".venv\Scripts\python.exe" prahari.py --install-tailscale %*
   echo.
 )
 
@@ -157,8 +157,8 @@ set "LNK=%USERPROFILE%\Desktop\Prahari.lnk"
 set "STARTMENU=%APPDATA%\Microsoft\Windows\Start Menu\Programs"
 powershell -NoProfile -ExecutionPolicy Bypass -Command ^
   "$w=New-Object -ComObject WScript.Shell;" ^
-  "$s=$w.CreateShortcut('%LNK%');$s.TargetPath='%TARGET%\run.bat';$s.WorkingDirectory='%TARGET%';$s.IconLocation='%TARGET%\netsentinel.ico';$s.Description='Prahari network console';$s.Save();" ^
-  "$m=$w.CreateShortcut('%STARTMENU%\Prahari.lnk');$m.TargetPath='%TARGET%\run.bat';$m.WorkingDirectory='%TARGET%';$m.IconLocation='%TARGET%\netsentinel.ico';$m.Save()" >nul 2>&1
+  "$s=$w.CreateShortcut('%LNK%');$s.TargetPath='%TARGET%\run.bat';$s.WorkingDirectory='%TARGET%';$s.IconLocation='%TARGET%\prahari.ico';$s.Description='Prahari network console';$s.Save();" ^
+  "$m=$w.CreateShortcut('%STARTMENU%\Prahari.lnk');$m.TargetPath='%TARGET%\run.bat';$m.WorkingDirectory='%TARGET%';$m.IconLocation='%TARGET%\prahari.ico';$m.Save()" >nul 2>&1
 echo   Desktop and Start-menu shortcuts created.
 echo.
 

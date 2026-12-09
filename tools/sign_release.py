@@ -9,7 +9,7 @@ the same version as the tag, writes latest.json (manifest + Ed25519 signature), 
 the release. Installed copies only ever read the newest *published* release, and install nothing whose
 signature or checksum doesn't match.
 
-The private key lives at ~/.config/netsentinel-release/update-signing-key.pem and must never be committed
+The private key lives at ~/.config/prahari-release/update-signing-key.pem and must never be committed
 or copied to an install. Keep a backup of it somewhere safe (password manager): without it no future
 update can be signed, and every installed copy would need a manual reinstall with a new key.
 """
@@ -26,8 +26,8 @@ import sys
 import tempfile
 import zipfile
 
-REPO = "RavindraBellur/NetSentinel"
-KEY = os.path.expanduser("~/.config/netsentinel-release/update-signing-key.pem")
+REPO = "RavindraBellur/Prahari"
+KEY = os.path.expanduser("~/.config/prahari-release/update-signing-key.pem")
 ASSETS = {"exe": "Prahari.exe", "app": "Prahari-app.zip"}
 
 

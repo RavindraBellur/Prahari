@@ -7,7 +7,7 @@ rem  them. You need a code-signing certificate (OV or EV) issued to your company
 rem  that is a purchase, not a download.
 rem
 rem  Usage:
-rem    set PFX=C:\certs\netsentinel.pfx
+rem    set PFX=C:\certs\prahari.pfx
 rem    set PFX_PASSWORD=yourpassword
 rem    sign_build.bat
 rem
@@ -20,7 +20,7 @@ title Prahari - sign build
 
 if "%PFX%"=="" (
   echo   Set PFX to the path of your .pfx code-signing certificate first, e.g.
-  echo     set PFX=C:\certs\netsentinel.pfx
+  echo     set PFX=C:\certs\prahari.pfx
   echo     set PFX_PASSWORD=yourpassword
   echo     sign_build.bat
   pause

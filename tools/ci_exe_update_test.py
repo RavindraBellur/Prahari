@@ -55,8 +55,8 @@ def main():
     srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Quiet)
     threading.Thread(target=srv.serve_forever, daemon=True).start()
     env = dict(os.environ, USERPROFILE=home, HOME=home,
-               NETSENTINEL_UPDATE_BASE=f"http://127.0.0.1:{srv.server_port}",
-               NETSENTINEL_UPDATE_TEST_KEY=pub)
+               PRAHARI_UPDATE_BASE=f"http://127.0.0.1:{srv.server_port}",
+               PRAHARI_UPDATE_TEST_KEY=pub)
 
     r = subprocess.run([exe, "--update-now"], env=env, capture_output=True, text=True, timeout=300)
     print(r.stdout, r.stderr)
@@ -64,7 +64,7 @@ def main():
         "update reported installed": "installed 999.0.0" in r.stdout,
         "old exe kept as Prahari.exe.old": os.path.exists(exe + ".old"),
         "new exe in place": os.path.exists(exe) and os.path.getsize(exe) == len(data),
-        "pending marker written": os.path.exists(os.path.join(home, ".netsentinel", "update", "pending.json")),
+        "pending marker written": os.path.exists(os.path.join(home, ".prahari", "update", "pending.json")),
     }
     r2 = subprocess.run([exe, "--selftest-update"], env=env, capture_output=True, text=True, timeout=120)
     print(r2.stdout, r2.stderr)

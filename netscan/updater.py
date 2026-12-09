@@ -3,7 +3,7 @@
 Every published release carries three files next to each other:
 
     Prahari.exe        the single-file Windows build
-    Prahari-app.zip    the app code (netscan/, netsentinel.py, ...) for source installs
+    Prahari-app.zip    the app code (netscan/, prahari.py, ...) for source installs
     latest.json            {"manifest": "<json text>", "sig": "<base64 Ed25519 signature of that text>"}
 
     manifest = {"version": "1.17.1", "tag": "v1.17.1",
@@ -45,21 +45,22 @@ import urllib.request
 import zipfile
 
 from . import __version__
+from .paths import env as _env
 from .settings import CONFIG_DIR
 
-REPO = "RavindraBellur/NetSentinel"
+REPO = "RavindraBellur/Prahari"   # was RavindraBellur/NetSentinel; GitHub forwards the old name
 LATEST_URL = f"https://github.com/{REPO}/releases/latest/download/latest.json"
 ASSET_URL = f"https://github.com/{REPO}/releases/download/{{tag}}/{{file}}"
 # Testing / private mirror: serve latest.json and the files from one folder. Signatures still apply.
 PUBLIC_KEY = "puWgDRWq+YSDNEQgYUcBHBVpzmKhoXA0i7qgkzhG7FE="
-if os.environ.get("NETSENTINEL_UPDATE_BASE"):
-    _base = os.environ["NETSENTINEL_UPDATE_BASE"].rstrip("/")
+if _env("UPDATE_BASE"):
+    _base = _env("UPDATE_BASE").rstrip("/")
     LATEST_URL, ASSET_URL = _base + "/latest.json", _base + "/{file}"
     # Automated tests sign with their own throw-away key. Accepted ONLY for a mirror on this
     # very PC, so it can never be used to accept updates from anywhere else.
-    if os.environ.get("NETSENTINEL_UPDATE_TEST_KEY") and \
+    if _env("UPDATE_TEST_KEY") and \
             _base.split("://", 1)[-1].split("/", 1)[0].split(":", 1)[0] in ("127.0.0.1", "localhost"):
-        PUBLIC_KEY = os.environ["NETSENTINEL_UPDATE_TEST_KEY"]
+        PUBLIC_KEY = _env("UPDATE_TEST_KEY")
 
 CHECK_EVERY = 6 * 3600
 FIRST_CHECK_AFTER = 120
@@ -67,7 +68,9 @@ HEALTHY_AFTER = 180
 HANDOFF_WATCH = 25
 MAX_FAILED_STARTS = 3
 MAX_SIZE = 80 * 1024 * 1024
-APP_TOP = {"netscan", "netsentinel.py", "requirements.txt", "README.md", "EULA.txt", "sbom.json",
+# Top-level names an app update may contain. Copies before 1.39 accept only the first set, so the
+# update zip keeps to it (netsentinel.py stays as a small launcher); prahari.py is allowed from 1.39.
+APP_TOP = {"netscan", "netsentinel.py", "prahari.py", "requirements.txt", "README.md", "EULA.txt", "sbom.json",
            "LIMITS.md"}
 IS_WINDOWS = platform.system() == "Windows"
 UPDATE_DIR = os.path.join(CONFIG_DIR, "update")
@@ -117,7 +120,8 @@ def install_mode():
     here = os.path.abspath(__file__)
     if ".pyz" in here or ".app" + os.sep + "Contents" in here:
         return "notify"
-    if not os.path.exists(os.path.join(app_dir(), "netsentinel.py")):
+    if not (os.path.exists(os.path.join(app_dir(), "prahari.py")) or
+            os.path.exists(os.path.join(app_dir(), "netsentinel.py"))):
         return "notify"
     return "source"
 
@@ -129,7 +133,10 @@ def relaunch_cmd(argv=None):
         args.append("--no-browser")
     if getattr(sys, "frozen", False):
         return [sys.executable] + args
-    return [sys.executable, os.path.join(app_dir(), "netsentinel.py")] + args
+    script = os.path.join(app_dir(), "prahari.py")
+    if not os.path.exists(script):
+        script = os.path.join(app_dir(), "netsentinel.py")
+    return [sys.executable, script] + args
 
 
 def spawn(cmd):
@@ -158,14 +165,20 @@ def verify(latest, public_key=None):
         from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
     except ImportError:
         raise ValueError("the 'cryptography' package is needed to verify updates (pip install cryptography)")
+    if not isinstance(latest, dict) or not isinstance(latest.get("manifest"), str) \
+            or not isinstance(latest.get("sig"), str):
+        raise ValueError("latest.json is incomplete (no manifest or signature) - ignored")
     text = latest["manifest"]
     try:
         Ed25519PublicKey.from_public_bytes(base64.b64decode(key)).verify(
             base64.b64decode(latest["sig"]), text.encode("utf-8"))
     except Exception:
         raise ValueError("update signature is not valid - ignored")
-    manifest = json.loads(text)
-    if not isinstance(manifest.get("assets"), dict) or not manifest.get("version"):
+    try:
+        manifest = json.loads(text)
+    except ValueError:
+        raise ValueError("update manifest is not valid JSON")
+    if not isinstance(manifest, dict) or not isinstance(manifest.get("assets"), dict) or not manifest.get("version"):
         raise ValueError("update manifest is incomplete")
     return manifest
 

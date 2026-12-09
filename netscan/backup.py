@@ -27,7 +27,7 @@ def _stamp(ts=None):
 def make(keep_daily=KEEP_DAILY, keep_weekly=KEEP_WEEKLY):
     """Copy the live database safely and rotate old copies. Returns (path, size)."""
     os.makedirs(BACKUP_DIR, exist_ok=True)
-    target = os.path.join(BACKUP_DIR, f"netsentinel-{_stamp()}.db")
+    target = os.path.join(BACKUP_DIR, f"prahari-{_stamp()}.db")
     src = sqlite3.connect(store.DB_PATH, timeout=15)
     dst = sqlite3.connect(target)
     try:
@@ -59,8 +59,10 @@ def make(keep_daily=KEEP_DAILY, keep_weekly=KEEP_WEEKLY):
 def rotate(keep_daily=KEEP_DAILY, keep_weekly=KEEP_WEEKLY):
     """Keep the last N daily copies plus one per week for the last M weeks."""
     try:
-        files = sorted(f for f in os.listdir(BACKUP_DIR)
-                       if f.startswith("netsentinel-") and f.endswith(".db"))
+        # copies made before 1.39 are named netsentinel-<stamp>.db; sort old and new by the stamp
+        files = sorted((f for f in os.listdir(BACKUP_DIR)
+                        if f.startswith(("prahari-", "netsentinel-")) and f.endswith(".db")),
+                       key=lambda f: f.split("-", 1)[1])
     except FileNotFoundError:
         return []
     keep = set(files[-keep_daily:]) if keep_daily else set()
@@ -86,7 +88,7 @@ def rotate(keep_daily=KEEP_DAILY, keep_weekly=KEEP_WEEKLY):
 
 def listing(limit=20):
     try:
-        names = sorted(os.listdir(BACKUP_DIR), reverse=True)[:limit]
+        names = sorted(os.listdir(BACKUP_DIR), key=lambda f: f.split("-", 1)[-1], reverse=True)[:limit]
     except FileNotFoundError:
         return []
     out = []

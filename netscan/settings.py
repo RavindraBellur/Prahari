@@ -1,4 +1,4 @@
-"""Settings for Prahari, stored in %USERPROFILE%\\.netsentinel\\config.json.
+"""Settings for Prahari, stored in %USERPROFILE%\\.prahari\\config.json.
 
 Everything the dashboard can change lives here so it survives restarts, and the
 file is plain JSON so an administrator can inspect or deploy it with Group Policy
@@ -12,7 +12,7 @@ import json
 import os
 import threading
 
-CONFIG_DIR = os.path.join(os.path.expanduser("~"), ".netsentinel")
+from .paths import DATA_DIR as CONFIG_DIR  # noqa: E402
 CONFIG_PATH = os.path.join(CONFIG_DIR, "config.json")
 
 DEFAULTS = {

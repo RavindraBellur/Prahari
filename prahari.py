@@ -1,11 +1,13 @@
 #!/usr/bin/env python3
-"""Prahari - start the console. (The program file is netsentinel.py, kept under that name so
-installed copies keep accepting signed updates; this launcher is the friendlier name.)"""
+"""Prahari - find every device on your LAN, then show who is using the internet.
+
+    python prahari.py                 scan, then serve the dashboard
+    python prahari.py --help          every option
+(The program itself is netscan/cli.py.)"""
 import os
-import runpy
 import sys
 
 if __name__ == "__main__":
-    here = os.path.dirname(os.path.abspath(__file__))
-    sys.argv[0] = os.path.join(here, "netsentinel.py")
-    runpy.run_path(sys.argv[0], run_name="__main__")
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    from netscan.cli import main
+    sys.exit(main())

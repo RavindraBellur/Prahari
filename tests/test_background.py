@@ -15,22 +15,22 @@ class HomeFolder(unittest.TestCase):
     def test_home_option_puts_the_data_in_that_folder(self):
         home = tempfile.mkdtemp(prefix="prahari-home-")
         env = dict(os.environ)
-        r = subprocess.run([sys.executable, os.path.join(ROOT, "netsentinel.py"), "--home", home, "--set-password", "Pw-for-test-123"],
+        r = subprocess.run([sys.executable, os.path.join(ROOT, "prahari.py"), "--home", home, "--set-password", "Pw-for-test-123"],
                            capture_output=True, text=True, timeout=120, env=env)
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
-        self.assertTrue(os.path.isdir(os.path.join(home, ".netsentinel")), "data written under --home")
-        self.assertTrue(os.listdir(os.path.join(home, ".netsentinel")))
+        self.assertTrue(os.path.isdir(os.path.join(home, ".prahari")), "data written under --home")
+        self.assertTrue(os.listdir(os.path.join(home, ".prahari")))
 
 
 class NoQuestion(unittest.TestCase):
     def test_background_is_automatic_and_only_for_the_windows_exe(self):
-        src = open(os.path.join(ROOT, "netsentinel.py"), encoding="utf-8").read()
+        src = open(os.path.join(ROOT, "netscan", "cli.py"), encoding="utf-8").read()
         self.assertNotIn("Run in the background? [Y/n]", src, "no question any more")
         self.assertIn("elevate_install", src)
         self.assertEqual(service.supported(), os.name == "nt" and bool(getattr(sys, "frozen", False)))
 
     def test_foreground_option_exists(self):
-        r = subprocess.run([sys.executable, os.path.join(ROOT, "netsentinel.py"), "--help"], capture_output=True, text=True, timeout=60)
+        r = subprocess.run([sys.executable, os.path.join(ROOT, "prahari.py"), "--help"], capture_output=True, text=True, timeout=60)
         self.assertIn("--foreground", r.stdout)
 
 

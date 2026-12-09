@@ -73,6 +73,7 @@ class AllInOne(unittest.TestCase):
 
     def test_complete_zip_has_the_app_and_no_publisher_tools(self):
         names = zipfile.ZipFile(self.full).namelist()
+        self.assertIn("Prahari/prahari.py", names)
         self.assertIn("Prahari/netsentinel.py", names)
         self.assertIn("Prahari/netscan/webui.py", names)
         self.assertIn("START-HERE.txt", names)

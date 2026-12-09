@@ -16,7 +16,7 @@ echo   Keep this window open. Close it or press Ctrl+C to stop.
 echo ============================================================
 echo.
 
-".venv\Scripts\python.exe" netsentinel.py %*
+".venv\Scripts\python.exe" prahari.py %*
 
 echo.
 echo   Prahari stopped.

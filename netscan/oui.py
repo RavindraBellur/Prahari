@@ -52,7 +52,7 @@ _BUILTIN = {
     "005056": "VMware", "000C29": "VMware", "080027": "VirtualBox",
 }
 
-_CACHE_DIR = os.path.join(os.path.expanduser("~"), ".netsentinel")
+from .paths import DATA_DIR as _CACHE_DIR  # noqa: E402
 _CACHE_FILE = os.path.join(_CACHE_DIR, "oui.csv")
 _registry = None
 _registry_loaded = False

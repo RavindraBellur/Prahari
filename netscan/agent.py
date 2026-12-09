@@ -4,7 +4,7 @@ Reachability tells you a server is answering. It does not tell you its CPU is pi
 at 100%, the C: drive has 400 MB left, or the "Spooler" service died - which is what
 usually breaks the KOT printer. Run this on a server or a critical PC:
 
-    run.bat --agent --console https://netsentinel.yourco.com:8777 --token nsk_...
+    run.bat --agent --console https://prahari.yourco.com:8777 --token nsk_...
 
 It POSTs a small JSON report every 60 s to /api/v1/agent/report. The token needs the
 `write` scope. Nothing is installed as a service, nothing listens on the host, and it

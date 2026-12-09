@@ -3,7 +3,7 @@ import os
 import sys
 import tempfile
 
-HOME = tempfile.mkdtemp(prefix="netsentinel-test-")
+HOME = tempfile.mkdtemp(prefix="prahari-test-")
 os.environ["HOME"] = HOME
 os.environ["USERPROFILE"] = HOME
 os.environ.pop("ANTHROPIC_API_KEY", None)

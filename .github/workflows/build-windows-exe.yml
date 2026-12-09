@@ -63,7 +63,7 @@ jobs:
         shell: cmd
         run: |
           python sbom.py
-          pyinstaller --noconfirm netsentinel.spec
+          pyinstaller --noconfirm prahari.spec
 
       - name: Smoke test the exe (Claude SDK bundled, scapy not bundled, update key set)
         shell: cmd

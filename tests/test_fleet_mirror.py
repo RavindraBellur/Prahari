@@ -33,13 +33,13 @@ class HubMirror(_tu.SignedUpdates):
         self.hub_port = free_port()
         # the hub verifies with the same throw-away key (accepted only for a localhost source)
         env = dict(self.env, HOME=self.hub_home, USERPROFILE=self.hub_home)
-        out = subprocess.run([sys.executable, "netsentinel.py", "--new-branch-token", "Udaipur"], cwd=_env.ROOT,
+        out = subprocess.run([sys.executable, "prahari.py", "--new-branch-token", "Udaipur"], cwd=_env.ROOT,
                              env=env, capture_output=True, text=True, timeout=60).stdout
         self.token = next(w for w in out.split() if w.startswith("nsb_") or len(w) > 30 and "_" in w)
-        subprocess.run([sys.executable, "netsentinel.py", "--set-password", "Hub-pass-123"], cwd=_env.ROOT,
+        subprocess.run([sys.executable, "prahari.py", "--set-password", "Hub-pass-123"], cwd=_env.ROOT,
                        env=env, capture_output=True, timeout=60)
         self.hub_log = open(os.path.join(self.hub_home, "hub.log"), "w")
-        self.hub = subprocess.Popen([sys.executable, "netsentinel.py", "--serve", "--no-browser", "--no-capture",
+        self.hub = subprocess.Popen([sys.executable, "prahari.py", "--serve", "--no-browser", "--no-capture",
                                      "--no-monitor", "--rescan-every", "0", "--port", str(self.hub_port)],
                                     cwd=_env.ROOT, env=env, stdout=self.hub_log, stderr=subprocess.STDOUT)
         self.addCleanup(self.stop_hub)
@@ -135,7 +135,7 @@ class HubMirror(_tu.SignedUpdates):
         self.release(bump(9))
         self.assertTrue(self.publish(self.rel)["ok"])
         # someone with access to the hub PC swaps the mirrored app zip
-        mirror_dir = os.path.join(self.hub_home, ".netsentinel", "update-mirror", bump(9))
+        mirror_dir = os.path.join(self.hub_home, ".prahari", "update-mirror", bump(9))
         with open(os.path.join(mirror_dir, "Prahari-app.zip"), "ab") as fh:
             fh.write(b"evil")
         out = self.branch_install()

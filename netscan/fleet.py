@@ -35,7 +35,7 @@ if not exist ".venv\\Scripts\\python.exe" (
 )
 
 {ts_block}echo   Joining {name} to the head office console ...
-".venv\\Scripts\\python.exe" netsentinel.py ^
+".venv\\Scripts\\python.exe" prahari.py ^
   --site-name "{name}" ^
   --branch {hub} ^
   --token {token} ^{hb_arg}
@@ -175,7 +175,7 @@ def build(names, hub_url, out_dir, lan_hint="100.64.0.0/10,127.0.0.1", ts_key=""
             if ts_key:
                 ts_block = (
                     'echo   Installing Tailscale and joining the private network ...\n'
-                    f'".venv\\Scripts\\python.exe" netsentinel.py --install-tailscale '
+                    f'".venv\\Scripts\\python.exe" prahari.py --install-tailscale '
                     f'--tailscale-key {ts_key} --tailscale-name {s}-pc\n'
                     'echo.\n')
             else:

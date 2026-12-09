@@ -575,7 +575,7 @@ class Scanner:
 
     def log(self, message):
         try:
-            store.add_event("netsentinel", "info", message)
+            store.add_event("prahari", "info", message)
         except Exception:
             pass
 

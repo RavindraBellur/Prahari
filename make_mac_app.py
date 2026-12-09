@@ -20,12 +20,12 @@ INFO_PLIST = """<?xml version="1.0" encoding="UTF-8"?>
 <dict>
   <key>CFBundleName</key><string>Prahari</string>
   <key>CFBundleDisplayName</key><string>Prahari</string>
-  <key>CFBundleIdentifier</key><string>in.hotelgroup.netsentinel</string>
+  <key>CFBundleIdentifier</key><string>in.hotelgroup.prahari</string>
   <key>CFBundleVersion</key><string>1.38.2</string>
   <key>CFBundleShortVersionString</key><string>1.38.2</string>
   <key>CFBundlePackageType</key><string>APPL</string>
   <key>CFBundleExecutable</key><string>Prahari</string>
-  <key>CFBundleIconFile</key><string>netsentinel</string>
+  <key>CFBundleIconFile</key><string>prahari</string>
   <key>LSMinimumSystemVersion</key><string>10.13</string>
   <key>LSUIElement</key><false/>
   <key>NSHighResolutionCapable</key><true/>
@@ -46,7 +46,7 @@ if [ ! -x ".venv/bin/python" ]; then
   osascript -e 'display alert "Prahari" message "Setup failed. See ~/Library/Logs/Prahari-install.log"'
   exit 1
 fi
-exec .venv/bin/python netsentinel.py "$@"
+exec .venv/bin/python prahari.py "$@"
 """
 
 
@@ -95,7 +95,7 @@ def main():
     os.chmod(launcher, 0o755)
     shutil.copytree(HERE, app, ignore=shutil.ignore_patterns(
         "__pycache__", "*.pyc", "dist", "build_pyz", "build", ".venv", ".git", "*.zip"))
-    icon = os.path.join(res, "netsentinel.icns")
+    icon = os.path.join(res, "prahari.icns")
     print("icon:", "written" if make_icns(icon) else "skipped (Pillow not installed)")
     print(f"built {OUT}")
     print("Open it with:  open dist/Prahari.app    (or double-click in Finder)")

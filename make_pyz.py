@@ -22,7 +22,7 @@ import sys
 
 if __name__ == "__main__":
     sys.argv[0] = "Prahari.pyz"
-    runpy.run_module("netsentinel", run_name="__main__")
+    runpy.run_module("netscan.cli", run_name="__main__")
 '''
 
 
@@ -32,7 +32,7 @@ def main():
     os.makedirs(BUILD)
     shutil.copytree(os.path.join(HERE, "netscan"), os.path.join(BUILD, "netscan"),
                     ignore=shutil.ignore_patterns("__pycache__", "*.pyc"))
-    shutil.copy(os.path.join(HERE, "netsentinel.py"), BUILD)
+    shutil.copy(os.path.join(HERE, "prahari.py"), BUILD)
     with open(os.path.join(BUILD, "__main__.py"), "w", encoding="utf-8") as fh:
         fh.write(MAIN)
     os.makedirs(os.path.dirname(OUT), exist_ok=True)

@@ -67,7 +67,7 @@ rem ---- optional: Tailscale (private remote access, no port-forward) ------
 if not "%~1"=="" (
   echo.
   echo   Setting up Tailscale ...
-  "%VPY%" netsentinel.py --install-tailscale %*
+  "%VPY%" prahari.py --install-tailscale %*
 )
 
 echo   Installed. Double click  run.bat  to start scanning.

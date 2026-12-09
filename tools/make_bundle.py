@@ -25,10 +25,10 @@ import zipfile
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DIST = os.path.join(HERE, "dist")
 
-APP = ["netscan", "netsentinel.py"]
+APP = ["netscan", "prahari.py", "netsentinel.py"]
 SCRIPTS = ["run.bat", "install.bat", "open_dashboard.bat", "dashboard_lan.bat", "allow_firewall.bat",
            "autostart_install.bat", "autostart_remove.bat", "enable_rdp.bat", "install-mac.sh",
-           "run-mac.command", "requirements.txt", "build_exe.bat", "netsentinel.spec", "netsentinel.ico"]
+           "run-mac.command", "requirements.txt", "build_exe.bat", "prahari.spec", "prahari.ico"]
 DOCS = ["README.md", "LIMITS.md", "EULA.txt", "sbom.json"]
 SKIP_DIRS = {"__pycache__"}
 
@@ -71,7 +71,7 @@ if __name__ == "__main__":
         unpack(sys.argv[2] if len(sys.argv) > 2 else os.path.join("~", "Prahari-__VER__"))
         sys.exit(0)
     sys.argv[0] = sys.argv[0] or "Prahari.pyz"
-    runpy.run_module("netsentinel", run_name="__main__", alter_sys=True)
+    runpy.run_module("netscan.cli", run_name="__main__", alter_sys=True)
 '''
 
 START = '''PRAHARI (प्रहरी) - your network's 24x7 guard                version __VER__

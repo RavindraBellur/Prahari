@@ -194,6 +194,20 @@ From the parallel Prahari copy's 1.29 and 1.30, reviewed, fixed and tested:
 
 | **Serve updates from the head office** | Settings → *Fleet update* → **Publish to branches**: the hub fetches the newest signed release from GitHub (or reads it from a folder, for an offline head office), **verifies the signature and every checksum**, and serves that exact copy to its branches — so hotels never need to reach GitHub. Branches download it with their branch token and verify the signature **again** with the key built into Prahari before installing. The hub decides *when*; it cannot change *what*: a file altered on the hub is refused by every branch. (This replaces the parallel copy's unsigned "publish a zip" — same convenience, without letting whoever controls the hub run code on every hotel.) |
 
+## What was new in 1.39 — the old name is gone everywhere
+
+1.29 renamed what people see; 1.39 renames the rest, so "NetSentinel" no longer appears anywhere:
+
+| Before | From 1.39 | What happens on an existing install |
+|---|---|---|
+| Data folder `~/.netsentinel` | `~/.prahari` | moved on the first start of 1.39 — settings, history, users, certificates and backups come along. If Windows still holds the old folder (the previous version closing after an update), that run keeps using it and the move happens on the next start; data is never split. |
+| Database `netsentinel.db` | `prahari.db` | renamed with the folder |
+| Backups `netsentinel-<date>.db` | `prahari-<date>.db` | old copies are still listed, rotated and restorable |
+| Program `netsentinel.py` | `prahari.py` (code in `netscan/cli.py`) | `netsentinel.py` stays as a 10-line launcher, because copies before 1.39 only accept update files with names they know |
+| GitHub repository `RavindraBellur/NetSentinel` | `RavindraBellur/Prahari` | GitHub forwards the old address, so older copies still find their updates |
+| `NETSENTINEL_*` settings in the environment | `PRAHARI_*` | the old names still work |
+| `netsentinel.spec`, `netsentinel.ico` | `prahari.spec`, `prahari.ico` | build files only |
+
 ## What was new in 1.29 — NetSentinel is now Prahari
 
 **Prahari** (प्रहरी) is Sanskrit for *watchman, one who keeps watch* — the same idea as "sentinel",
@@ -339,7 +353,7 @@ How each kind of install updates:
 | You run | On update |
 |---|---|
 | `Prahari.exe` (Windows) | the exe replaces itself (the old one is kept as `Prahari.exe.old` until the new one has run for 3 minutes) and restarts in a new window |
-| `run.bat` / Setup install (Python source) | the app files are replaced, with a backup in `%USERPROFILE%\.netsentinel\update\backup`, and it restarts in a new window |
+| `run.bat` / Setup install (Python source) | the app files are replaced, with a backup in `%USERPROFILE%\.prahari\update\backup`, and it restarts in a new window |
 | `Prahari.pyz` / Mac `.app` | it only tells you that a new version is available |
 
 The folder holding `Prahari.exe` must be writable by the account that runs it (not `C:\Program Files`).
@@ -350,19 +364,19 @@ The folder holding `Prahari.exe` must be writable by the account that runs it (n
 2. `git tag v1.18.1 && git push origin v1.18.1` — GitHub Actions builds the exe and the app zip and creates a **draft** release. Installed copies never see drafts.
 3. On the Mac that holds the signing key: `python3 tools/sign_release.py v1.18.1` — checks the files, signs `latest.json`, uploads it and publishes the release.
 
-The signing key is `~/.config/netsentinel-release/update-signing-key.pem`. It is never committed. Keep a backup of it: without it no future update can be signed, and every install would need a manual reinstall.
+The signing key is `~/.config/prahari-release/update-signing-key.pem`. It is never committed. Keep a backup of it: without it no future update can be signed, and every install would need a manual reinstall.
 
 ## What was new in 1.17 — build artefacts from the command line
 
 | Artefact | Command | Runs on |
 |---|---|---|
-| `Prahari.exe` (single file, Python bundled) | `pip install pyinstaller` then `pyinstaller netsentinel.spec` | Windows, no Python needed |
+| `Prahari.exe` (single file, Python bundled) | `pip install pyinstaller` then `pyinstaller prahari.spec` | Windows, no Python needed |
 | `Prahari-Setup.exe` (installer) | `Build-Setup-EXE.bat` | Windows, downloads Python if missing |
 | `Prahari.pyz` (one file, 126 KB) | `python3 make_pyz.py` | any OS with Python 3.9+ |
 | `Prahari.app` (double-click) | `python3 make_mac_app.py` | macOS |
 | `Prahari.exe` in the cloud | GitHub Actions workflow | Windows runner, no PC of yours |
 
-The zip ships `netsentinel.spec` (so the exe build is one command, no long flag list),
+The zip ships `prahari.spec` (so the exe build is one command, no long flag list),
 `make_pyz.py` and `make_mac_app.py`, plus the ready-made `dist/Prahari.pyz` and
 `dist/Prahari.app.zip`.
 
@@ -511,7 +525,7 @@ Everything below is a single command; nothing needs a flag list typed by hand.
 
 ```
 pip install pyinstaller
-pyinstaller netsentinel.spec
+pyinstaller prahari.spec
 :: result: dist\Prahari.exe
 ```
 
@@ -577,7 +591,7 @@ That `.exe` is the whole product. When someone runs it, `bootstrap.cmd` inside i
 6. starts Prahari
 
 Options: `/autostart` (also start at every login, needs Administrator), `/no-run`,
-`/allusers`. A log is written to `%TEMP%\netsentinel-setup.log`.
+`/allusers`. A log is written to `%TEMP%\prahari-setup.log`.
 
 Two other routes, if you prefer:
 
@@ -974,11 +988,11 @@ heartbeat (healthchecks.io) is for, and why the hub's lost-contact mail matters.
 
 ```
 run.bat --backups                          list them
-run.bat --restore netsentinel-20261201.db --confirm
+run.bat --restore prahari-20261201.db --confirm
 ```
 
 The restore verifies the file, keeps the current database as
-`netsentinel.db.pre-restore-<stamp>`, and rolls back if the new file fails `integrity_check`.
+`prahari.db.pre-restore-<stamp>`, and rolls back if the new file fails `integrity_check`.
 Restart the console afterwards.
 
 ## 6g. The monthly report
@@ -1182,11 +1196,11 @@ failover to a backup line is usually the reason a site "suddenly" got slow.
 **HTTPS.** For anything beyond a lab, terminate or serve TLS properly:
 
 ```
-run.bat --tls --tls-cert C:\certs\netsentinel-chain.pem --tls-key C:\certs\netsentinel-key.pem
+run.bat --tls --tls-cert C:\certs\prahari-chain.pem --tls-key C:\certs\prahari-key.pem
 ```
 
 The certificate must contain the host name clients use (a SAN entry), issued by a CA they
-trust. `--make-cert` writes a self-signed pair to `%USERPROFILE%\.netsentinel\` — good for
+trust. `--make-cert` writes a self-signed pair to `%USERPROFILE%\.prahari\` — good for
 a pilot, but browsers will warn until that certificate is trusted, and a security review
 will reject it. With TLS on, the console sends HSTS, a restrictive CSP, `X-Frame-Options:
 DENY` and a `Secure; HttpOnly; SameSite=Strict` session cookie.
@@ -1198,7 +1212,7 @@ run.bat --lan ^
   --sso-issuer https://login.microsoftonline.com/<tenant-id>/v2.0 ^
   --sso-client-id <application-id> ^
   --sso-client-secret <secret> ^
-  --sso-redirect https://netsentinel.yourco.com:8777/auth/callback ^
+  --sso-redirect https://prahari.yourco.com:8777/auth/callback ^
   --sso-domains yourco.com ^
   --sso-role-map net-admins=admin,net-techs=engineer,net-viewers=viewer
 ```
@@ -1237,7 +1251,7 @@ run.bat --api-token-create siem-poller --api-token-scope read
 | `POST /api/v1/incidents/<id>/close` | acknowledge an incident (needs a `write` token) |
 
 ```
-curl -H "Authorization: Bearer nsk_..." https://netsentinel.yourco.com:8777/api/v1/health
+curl -H "Authorization: Bearer nsk_..." https://prahari.yourco.com:8777/api/v1/health
 ```
 
 Tokens are stored as SHA-256 hashes, show once, carry a scope, record last use, can be
@@ -1247,7 +1261,7 @@ revoked, and every call is audited under `api:<token name>`.
 
 ```
 run.bat --api-token-create agent-fleet --api-token-scope write      (on the console)
-run.bat --agent --console https://netsentinel.yourco:8777 --token nsk_...
+run.bat --agent --console https://prahari.yourco:8777 --token nsk_...
 ```
 
 Thresholds live in Settings → *Host agent thresholds*. A host that stops reporting for
@@ -1297,7 +1311,7 @@ scripts.
 
 ```
 python sbom.py            (writes sbom.json)
-set PFX=C:\certs\netsentinel.pfx
+set PFX=C:\certs\prahari.pfx
 set PFX_PASSWORD=...
 sign_build.bat            (signs dist\*.exe and verifies)
 ```
@@ -1324,7 +1338,7 @@ things I can code.
 - Passwords: PBKDF2-SHA256, 200 000 iterations, per-user salt. Sessions are random tokens
   in memory with an expiry; five wrong attempts lock that client out for ten minutes.
 - Every state-changing POST needs the `X-NS` header (CSRF guard); frames are denied.
-- Secrets (SMTP password, webhook URL) live in `%USERPROFILE%\.netsentinel\config.json`,
+- Secrets (SMTP password, webhook URL) live in `%USERPROFILE%\.prahari\config.json`,
   written with owner-only permissions and masked in the dashboard.
 - Nothing leaves the machine except: the public-IP lookup, optional email/webhook alerts,
   and the optional IEEE vendor list download.
@@ -1404,7 +1418,7 @@ run.bat --refresh-oui                    download the full IEEE vendor list
 
 ## 13. Settings file
 
-`%USERPROFILE%\.netsentinel\config.json` — everything the Settings page edits, so you can
+`%USERPROFILE%\.prahari\config.json` — everything the Settings page edits, so you can
 deploy it with a script or Group Policy:
 
 ```json
@@ -1428,7 +1442,7 @@ deploy it with a script or Group Policy:
 }
 ```
 
-History, incidents, events, users and labels live next to it in `netsentinel.db` (SQLite,
+History, incidents, events, users and labels live next to it in `prahari.db` (SQLite,
 14 days of samples by default).
 
 ---
@@ -1478,7 +1492,7 @@ Prahari/
 ├─ sign_build.bat                 sign the built exe with your certificate
 ├─ sbom.py / sbom.json            software bill of materials for a security review
 ├─ EULA.txt                       licence to start from before distributing
-├─ netsentinel.ico                application icon
+├─ prahari.ico                    application icon
 ├─ run.bat / install.bat          normal start / one-time setup
 ├─ dashboard_lan.bat              share the console on the LAN (sign-in on)
 ├─ open_dashboard.bat             reopen the console page
@@ -1487,7 +1501,7 @@ Prahari/
 ├─ enable_rdp.bat                 enable Remote Desktop on a target PC (admin)
 ├─ build_exe.bat                  single-file .exe build
 ├─ requirements.txt               two optional extras (scapy, psutil)
-├─ netsentinel.py                 entry point / CLI
+├─ prahari.py                     entry point (netsentinel.py: old-name launcher)
 └─ netscan/
    ├─ netinfo.py       local IP, subnet, gateway, DNS, public IP, ARP
    ├─ discovery.py     ping sweep, port scan, HTTP/RTSP/NetBIOS/SNMP probes

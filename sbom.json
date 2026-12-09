@@ -5,7 +5,7 @@
   "metadata": {
     "timestamp": "2026-11-19T14:15:23Z",
     "component": {
-      "name": "NetSentinel",
+      "name": "Prahari",
       "version": "1.25.0"
     },
     "tools": [
@@ -17,7 +17,7 @@
   "components": [
     {
       "type": "application",
-      "name": "NetSentinel",
+      "name": "Prahari",
       "version": "1.25.0",
       "licence": "proprietary",
       "hash_sha256": "e712890d19bf931d92f147af291d9e809b99a16a4d0d0542a0bc7f398f8fb3c2",
@@ -307,5 +307,5 @@
       "purpose": "passive per-device traffic capture (optional)"
     }
   ],
-  "notes": "Generated from the source tree. NetSentinel runs on the Python standard library; the optional packages are used only for the features named in 'purpose'."
+  "notes": "Generated from the source tree. Prahari runs on the Python standard library; the optional packages are used only for the features named in 'purpose'."
 }

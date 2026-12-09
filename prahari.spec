@@ -1,7 +1,7 @@
 # PyInstaller spec for Prahari - build the Windows exe with ONE command:
 #
 #     pip install pyinstaller
-#     pyinstaller netsentinel.spec
+#     pyinstaller prahari.spec
 #
 # Result: dist\Prahari.exe (single file, Python bundled, nothing to install).
 # Every module and data file is listed here, so no --hidden-import flags are needed.
@@ -27,7 +27,7 @@ HIDDEN = [
 ]
 
 a = Analysis(
-    ["netsentinel.py"],
+    ["prahari.py"],
     pathex=[],
     binaries=[],
     datas=[("netscan", "netscan"), ("netscan/static", "netscan/static"), ("README.md", "."), ("EULA.txt", "."), ("LIMITS.md", "."), ("sbom.json", ".")],
@@ -64,5 +64,5 @@ exe = EXE(
     target_arch=None,
     codesign_identity=None,
     entitlements_file=None,
-    icon="netsentinel.ico",
+    icon="prahari.ico",
 )

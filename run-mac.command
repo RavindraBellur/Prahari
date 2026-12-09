@@ -12,4 +12,4 @@ echo "  It will scan this network and open the dashboard."
 echo "  Keep this window open. Press Ctrl+C to stop."
 echo "============================================================"
 echo
-exec .venv/bin/python netsentinel.py "$@"
+exec .venv/bin/python prahari.py "$@"

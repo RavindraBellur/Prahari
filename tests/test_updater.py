@@ -28,6 +28,7 @@ except ImportError:  # pragma: no cover
     Ed25519PrivateKey = None
 
 ROOT = _env.ROOT
+# the names the release workflow puts in Prahari-app.zip (kept to what pre-1.39 copies accept)
 TOP = ["netscan", "netsentinel.py", "requirements.txt", "README.md", "EULA.txt", "sbom.json"]
 with open(os.path.join(ROOT, "netscan", "__init__.py"), encoding="utf-8") as _fh:
     CURRENT = re.search(r'__version__ = "([^"]+)"', _fh.read()).group(1)
@@ -77,9 +78,9 @@ class SignedUpdates(unittest.TestCase):
         shutil.copytree(ROOT, self.app, ignore=shutil.ignore_patterns(
             ".git", "dist", "build", "__pycache__", "*.png", "tests", ".venv"))
         self.env = dict(os.environ, HOME=self.home, USERPROFILE=self.home, PYTHONDONTWRITEBYTECODE="1",
-                        NETSENTINEL_UPDATE_BASE=self.base, NETSENTINEL_UPDATE_TEST_KEY=self.pub,
+                        PRAHARI_UPDATE_BASE=self.base, PRAHARI_UPDATE_TEST_KEY=self.pub,
                         PYTHONPATH=os.pathsep.join(p for p in sys.path if "site-packages" in p))
-        self.update_dir = os.path.join(self.home, ".netsentinel", "update")
+        self.update_dir = os.path.join(self.home, ".prahari", "update")
 
     # -- helpers
     def release(self, version, broken=False, tamper=False, foreign_key=False, extra=None):
@@ -99,7 +100,7 @@ class SignedUpdates(unittest.TestCase):
                             data = fh.read()
                         if rel == "netscan/__init__.py":
                             data = data.replace(f'"{CURRENT}"'.encode(), f'"{version}"'.encode())
-                        if broken and rel == "netsentinel.py":
+                        if broken and rel == "netscan/cli.py":
                             data = b"import sys\nsys.exit(3)\n"
                         z.writestr(rel, data)
             z.writestr("netscan/marker_" + version.replace(".", "_") + ".txt", "new")
@@ -146,7 +147,7 @@ class SignedUpdates(unittest.TestCase):
 
     def test_cli_check_does_not_install(self):
         self.release(bump(1))
-        r = subprocess.run([sys.executable, "netsentinel.py", "--check-update"], cwd=self.app, env=self.env,
+        r = subprocess.run([sys.executable, "prahari.py", "--check-update"], cwd=self.app, env=self.env,
                            capture_output=True, text=True, timeout=120)
         self.assertIn("available", r.stdout)
         self.assertEqual(self.version(), CURRENT)
@@ -208,7 +209,7 @@ class SignedUpdates(unittest.TestCase):
     def test_test_key_ignored_for_remote_mirror(self):
         out = subprocess.run([sys.executable, "-c", "from netscan import updater as u; print(u.PUBLIC_KEY)"],
                              cwd=self.app, capture_output=True, text=True,
-                             env=dict(self.env, NETSENTINEL_UPDATE_BASE="https://evil.example.com/x")).stdout.strip()
+                             env=dict(self.env, PRAHARI_UPDATE_BASE="https://evil.example.com/x")).stdout.strip()
         self.assertNotEqual(out, self.pub)
 
 

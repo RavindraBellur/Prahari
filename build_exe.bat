@@ -22,7 +22,7 @@ if errorlevel 1 (
 )
 
 echo   Building ... this takes a minute or two.
-".venv\Scripts\pyinstaller.exe" --onefile --name Prahari --console --icon netsentinel.ico ^
+".venv\Scripts\pyinstaller.exe" --onefile --name Prahari --console --icon prahari.ico ^
   --add-data "netscan;netscan" ^
   --hidden-import netscan.netinfo --hidden-import netscan.discovery ^
   --hidden-import netscan.fingerprint --hidden-import netscan.monitor ^
@@ -33,7 +33,7 @@ echo   Building ... this takes a minute or two.
   --hidden-import netscan.auth --hidden-import netscan.diagnose --hidden-import netscan.settings --hidden-import netscan.wan --hidden-import netscan.sites --hidden-import netscan.agent ^
   --hidden-import netscan.oidc --hidden-import netscan.tlsutil --hidden-import netscan.apitokens --hidden-import netscan.netguard ^
   --hidden-import netscan.totp --hidden-import netscan.certs --hidden-import netscan.heartbeat --hidden-import netscan.fleet --hidden-import netscan.tailnet ^
-  netsentinel.py
+  prahari.py
 
 if exist "dist\Prahari.exe" (
   echo.

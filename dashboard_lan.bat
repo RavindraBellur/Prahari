@@ -20,7 +20,7 @@ echo   password in this window (change it in Settings).
 echo ============================================================
 echo.
 
-".venv\Scripts\python.exe" netsentinel.py --lan %*
+".venv\Scripts\python.exe" prahari.py --lan %*
 
 echo.
 echo   Prahari stopped.

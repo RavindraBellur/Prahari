@@ -20,7 +20,7 @@ import os
 import socket
 import ssl
 
-CERT_DIR = os.path.join(os.path.expanduser("~"), ".netsentinel")
+from .paths import DATA_DIR as CERT_DIR  # noqa: E402
 DEFAULT_CERT = os.path.join(CERT_DIR, "console-cert.pem")
 DEFAULT_KEY = os.path.join(CERT_DIR, "console-key.pem")
 

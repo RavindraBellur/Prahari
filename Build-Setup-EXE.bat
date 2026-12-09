@@ -35,8 +35,8 @@ mkdir "%STAGE%" >nul 2>&1
 rem ---- 1. pack the application ------------------------------------------
 echo   [1/4] Packing the application ...
 powershell -NoProfile -ExecutionPolicy Bypass -Command ^
-  "$items = @('netscan','netsentinel.py','run.bat','README.md','requirements.txt'," ^
-  " 'netsentinel.ico','dashboard_lan.bat','open_dashboard.bat','allow_firewall.bat'," ^
+  "$items = @('netscan','prahari.py','run.bat','README.md','requirements.txt'," ^
+  " 'prahari.ico','dashboard_lan.bat','open_dashboard.bat','allow_firewall.bat'," ^
   " 'enable_rdp.bat','uninstall.cmd','screenshot.png');" ^
   "$have = $items | Where-Object { Test-Path $_ };" ^
   "Compress-Archive -Path $have -DestinationPath '%STAGE%\Prahari-app.zip' -Force"
@@ -49,7 +49,7 @@ if not exist "%STAGE%\Prahari-app.zip" (
 rem ---- 2. stage the bootstrap -------------------------------------------
 echo   [2/4] Staging the installer files ...
 copy /y "bootstrap.cmd" "%STAGE%\bootstrap.cmd" >nul
-copy /y "netsentinel.ico" "%STAGE%\netsentinel.ico" >nul 2>&1
+copy /y "prahari.ico" "%STAGE%\prahari.ico" >nul 2>&1
 
 rem ---- 3. write the IExpress directive --------------------------------
 echo   [3/4] Writing the installer directive ...

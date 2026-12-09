@@ -36,6 +36,7 @@ del /q "%APPDATA%\Microsoft\Windows\Start Menu\Programs\Prahari.lnk" >nul 2>&1
 
 if defined PURGE (
   echo   Deleting configuration, history and users ...
+  rmdir /s /q "%USERPROFILE%\.prahari" >nul 2>&1
   rmdir /s /q "%USERPROFILE%\.netsentinel" >nul 2>&1
 )
 
@@ -49,5 +50,5 @@ rmdir /s /q "%TARGET%" >nul 2>&1
 
 echo.
 echo   Done. Python itself was not removed (other programs may use it).
-if not defined PURGE echo   Config and history kept in %%USERPROFILE%%\.netsentinel
+if not defined PURGE echo   Config and history kept in %%USERPROFILE%%\.prahari
 pause

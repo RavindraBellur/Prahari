@@ -2768,6 +2768,12 @@ class Handler(BaseHTTPRequestHandler):
                 _args, problem = renewal_args(cmd)
                 if problem:
                     return self._json({"ok": False, "message": problem})
+            rem_patch = payload.get("remediation")
+            if isinstance(rem_patch, dict) and "window" in rem_patch:
+                from .remediation import window_problem
+                problem = window_problem(rem_patch.get("window"))
+                if problem:
+                    return self._json({"ok": False, "message": problem})
             from .safety import record_acknowledgements
             record_acknowledgements(settings.load(), payload, who, store.add_event)
             self.scanner.update_settings(payload)

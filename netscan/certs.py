@@ -62,7 +62,8 @@ def make_csr(domain, out_dir=None, key_path=None, common_name=None):
     from cryptography.hazmat.primitives.asymmetric import rsa
     from cryptography.x509.oid import NameOID
 
-    out_dir = out_dir or os.path.join(os.path.expanduser("~"), ".netsentinel")
+    from .paths import DATA_DIR
+    out_dir = out_dir or DATA_DIR
     os.makedirs(out_dir, exist_ok=True)
     csr_path = os.path.join(out_dir, f"{domain}.csr")
     key_path = key_path or os.path.join(out_dir, f"{domain}.key.pem")

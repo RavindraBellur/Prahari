@@ -31,10 +31,10 @@ class Console(unittest.TestCase):
                         "from netscan import settings; settings.save({'telegram': {'token': 'tg-SECRET'},"
                         "'snmp_v3': {'auth_password': 'v3-SECRET'}, 'ai': {'api_key': 'sk-ant-SECRET'}})"],
                        cwd=_env.ROOT, env=env, check=True, timeout=60)
-        subprocess.run([sys.executable, "netsentinel.py", "--set-password", "Test-pass-123"],
+        subprocess.run([sys.executable, "prahari.py", "--set-password", "Test-pass-123"],
                        cwd=_env.ROOT, env=env, check=True, timeout=60, capture_output=True)
         cls.log = open(os.path.join(cls.home, "console.log"), "w")
-        cls.proc = subprocess.Popen([sys.executable, "netsentinel.py", "--serve", "--no-browser", "--no-capture",
+        cls.proc = subprocess.Popen([sys.executable, "prahari.py", "--serve", "--no-browser", "--no-capture",
                                      "--no-monitor", "--rescan-every", "0", "--port", str(cls.port)],
                                     cwd=_env.ROOT, env=env, stdout=cls.log, stderr=subprocess.STDOUT)
         cls.jar = http.cookiejar.CookieJar()
