@@ -22,6 +22,13 @@ Windows 10/11 and Server; also runs on Linux/macOS.
 
 ---
 
+## What's new in 1.40.0 — plans, and updates through the portal
+
+- **Updates come through the Prahari portal**, using the organisation key Prahari already has. They are the same signed releases, and Prahari still checks every signature. GitHub directly remains the fallback for copies that are not connected to the portal.
+- **Your plan on the dashboard:** when a free trial or plan is about to end, or has ended, Prahari's own dashboard says so, with a link to renew on the portal.
+- **Free trial and plans:** a new organisation gets 30 days free for up to 5 locations, then a price per location, monthly or yearly. See the pricing page on the portal.
+- **New licence terms** (EULA.txt): Prahari is commercial software, licensed per location.
+
 ## What's new in 1.38.2 — server details on the Prahari portal
 
 - Reports to the portal now carry the Systems readings (CPU, memory, disks, uptime) of the Prahari server and of any

@@ -1,46 +1,46 @@
-Prahari - End User Licence Agreement (short form)
+Prahari - Software Licence
 
-Copyright (c) 2026. All rights reserved.
+Copyright (c) 2026 Prahari. All rights reserved.
 
-1. LICENCE. You may install and use Prahari on computers that you own or are
-   authorised to administer. One installation per site is the intended model; there is
-   no per-device limit.
+Prahari is commercial software. Using it means your organisation accepts the Prahari terms of
+service at https://prahari.essensai.workers.dev/terms (they take precedence over this summary).
 
-2. PERMITTED USE. Network discovery, monitoring, alerting and remote-session launching
-   are permitted only on networks you own or have written authority to administer.
-   Scanning networks you do not control may be illegal in your jurisdiction.
+1. LICENCE. While your organisation's free trial or paid plan is in force, you may install Prahari
+   at up to the number of locations your plan covers, for your organisation's own internal use.
+   One installation per network (location). A new organisation's free trial is 30 days for up to
+   5 locations. Plans and prices: https://prahari.essensai.workers.dev/pricing
 
-3. NO WARRANTY. The software is provided "as is", without warranty of any kind. It is an
-   aid to an administrator, not a substitute for one: a diagnosis, a device
-   classification or an availability figure can be wrong, and you must verify anything
-   you act on.
+2. RESTRICTIONS. You may not copy Prahari for, resell, rent, sublicense or share it (or your
+   organisation key) with another organisation, remove licence checks, or reverse-engineer it
+   except as the law expressly allows.
 
-4. LIMITATION OF LIABILITY. To the maximum extent permitted by law, the authors are not
-   liable for any indirect, incidental or consequential loss, including lost profits,
-   lost data or business interruption, arising from use of the software.
+3. PERMITTED USE. Network discovery, monitoring, alerting and remote-session launching are
+   permitted only on networks your organisation owns or has written authority to administer.
+   Scanning networks you do not control may be illegal.
 
-5. DATA. The software runs on your own infrastructure. It contacts only: the public-IP
-   lookup services, the identity provider you configure, your SMTP/SIEM/Slack/Teams/
-   Telegram/ntfy endpoints, GitHub for signed updates, and any vendor-list URL you
-   configure. If you switch on Claude AI and enter your own Anthropic API key, the
-   evidence for each incident and the questions you ask are sent to Anthropic's API under
-   your account and its terms. No telemetry is sent to the authors.
+4. WHEN A PLAN ENDS. Prahari keeps watching the network where it is installed, but after a 7-day
+   grace period it stops reporting to the Prahari portal and receives no updates until renewed.
 
-6. THIRD-PARTY COMPONENTS. The optional packages (cryptography, anthropic, psutil, and scapy
-   for source installs only - it is never bundled in Prahari.exe) keep their
-   own licences; see sbom.json. The Python standard library is used under the PSF licence.
+5. NO WARRANTY. Prahari is provided "as is". It is an aid to an administrator, not a substitute for
+   one: a diagnosis, a device classification or an availability figure can be wrong, and you must
+   verify anything you act on.
 
-7. ACTIVE FEATURES. Two optional features act on devices instead of only watching them:
-   the factory-password check (tries published default logins) and PoE power-cycling.
-   Both are off by default, work only on private LAN addresses you list, are rate-limited,
-   and record who switched them on. By switching one on you confirm that you own the
-   network or have written authority to test and change its devices, and you accept
-   responsibility for the effect on those devices (for example an account lockout or a
-   device restarting). Power-cycling runs in dry-run mode until you switch it to live.
+6. LIMITATION OF LIABILITY. To the extent the law allows, Prahari is not liable for indirect,
+   incidental or consequential loss, including lost profits, lost data or business interruption.
+   Total liability is limited to the fees paid in the twelve months before a claim.
 
-8. TERMINATION. This licence ends if you breach it. Uninstall with uninstall.cmd.
+7. DATA. Prahari runs on your own computers. When connected to the Prahari portal it sends a status
+   summary of the location (devices, their state, incidents, internet lines, server load) every 30
+   seconds - never the contents of traffic, passwords or files. See
+   https://prahari.essensai.workers.dev/privacy . It also contacts the public-IP lookup services,
+   the endpoints you configure (email, Slack, Teams, Telegram, ntfy, SIEM, identity provider), and
+   Anthropic's API only if you switch on Claude AI with your own key.
 
-9. NO SUPPORT OBLIGATION unless a separate written support agreement exists.
+8. ACTIVE FEATURES. The factory-password check and PoE power-cycling act on devices instead of only
+   watching them. Both are off by default, work only on private addresses you list, are rate-limited
+   and record who switched them on. By switching one on you confirm you have authority to test and
+   change those devices and accept responsibility for the effect (for example a lockout or restart).
 
-Replace this file with your own agreement before distributing the software to third
-parties; this short form is a starting point, not legal advice.
+9. THIRD-PARTY COMPONENTS keep their own licences; see sbom.json.
+
+10. LAW. Laws of India; courts at Bengaluru, Karnataka.

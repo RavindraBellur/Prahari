@@ -311,6 +311,18 @@ class BranchReporter(threading.Thread):
                     self.scanner.standby = msg
                     self.last_error = msg
                     return False
+            if portal and exc.code == 402:
+                try:
+                    reply = json.loads(exc.read(4000).decode("utf-8", "replace") or "{}")
+                except Exception:
+                    reply = {}
+                self.licence = reply.get("licence") or {"state": "expired"}
+                self.last_error = reply.get("error") or "the Prahari licence of this organisation has ended - renew it on the portal"
+                if not getattr(self, "_told_licence", False):
+                    print("\n  PRAHARI LICENCE: " + self.last_error + "\n")
+                    self.log("licence: " + self.last_error)
+                    self._told_licence = True
+                return False
             if portal and exc.code == 401:
                 self.last_error = "the Prahari portal did not accept the organisation key - copy it again from the portal"
             elif portal and exc.code == 403:
@@ -335,6 +347,9 @@ class BranchReporter(threading.Thread):
                 import json as _json
                 from . import upgrade as upgrade_mod
                 reply = _json.loads(body or "{}")
+                if isinstance(reply.get("licence"), dict):
+                    self.licence = reply["licence"]
+                    self._told_licence = False
                 maybe_setup_tailscale(reply, self.scanner, log=self.log)
                 upgrade_mod.pending_update(reply, url, log=self.log, token=token)
             except Exception as exc:
@@ -355,6 +370,7 @@ class BranchReporter(threading.Thread):
 
     def status(self):
         return {"sent": self.sent, "last_ok": self.last_ok, "error": self.last_error,
+                "licence": getattr(self, "licence", None),
                 "standby": getattr(self.scanner, "standby", ""),
                 "age": (time.time() - self.last_ok) if self.last_ok else None}
 

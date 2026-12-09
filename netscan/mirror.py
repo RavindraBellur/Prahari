@@ -52,13 +52,15 @@ def publish(folder="", fetch=None):
     folder: a directory holding latest.json and the release files (offline head office);
             empty = download the newest release from GitHub.
     Returns {"ok": bool, "message": str, "version": str}."""
-    fetch = fetch or updater._get
+    src = None
     try:
         if folder:
             folder = os.path.abspath(os.path.expanduser(folder.strip().strip('"')))
             latest_raw = open(os.path.join(folder, "latest.json"), "rb").read()
-        else:
+        elif fetch:
             latest_raw = fetch(updater.LATEST_URL, timeout=30, limit=64 * 1024)
+        else:
+            latest_raw, src = updater.fetch_latest(timeout=30)
         latest = json.loads(latest_raw)
         manifest = updater.verify(latest)          # raises unless signed with the Prahari key
     except FileNotFoundError:
@@ -78,8 +80,10 @@ def publish(folder="", fetch=None):
             name = os.path.basename(asset["file"])
             if folder:
                 data = open(os.path.join(folder, name), "rb").read()
-            else:
+            elif fetch:
                 data = fetch(updater.ASSET_URL.format(tag=tag, file=name))
+            else:
+                data = updater.fetch_asset(src, tag, name)
             if hashlib.sha256(data).hexdigest() != asset["sha256"]:
                 raise ValueError(f"{name} does not match the signed checksum")
             with open(os.path.join(tmp, name), "wb") as fh:

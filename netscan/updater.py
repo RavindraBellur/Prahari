@@ -49,6 +49,9 @@ from .paths import env as _env
 from .settings import CONFIG_DIR
 
 REPO = "RavindraBellur/Prahari"   # was RavindraBellur/NetSentinel; GitHub forwards the old name
+# Since 1.40 releases come through the Prahari portal (it serves the signed GitHub release to licensed
+# organisations; the repository is private). GitHub directly is the fallback for copies not yet connected.
+PORTAL_UPDATES = "https://prahari.essensai.workers.dev/u"
 LATEST_URL = f"https://github.com/{REPO}/releases/latest/download/latest.json"
 ASSET_URL = f"https://github.com/{REPO}/releases/download/{{tag}}/{{file}}"
 # Testing / private mirror: serve latest.json and the files from one folder. Signatures still apply.
@@ -144,6 +147,54 @@ def spawn(cmd):
     if IS_WINDOWS:
         kwargs["creationflags"] = 0x00000010 | 0x00000200  # CREATE_NEW_CONSOLE | CREATE_NEW_PROCESS_GROUP
     return subprocess.Popen(cmd, **kwargs)
+
+
+def _portal_token():
+    try:
+        from . import settings as _settings
+        token = ((_settings.get("branch") or {}).get("token") or "").strip()
+    except Exception:
+        return ""
+    return token if token.startswith(("pok_", "psk_")) else ""
+
+
+def sources():
+    """Where releases come from, in order: (latest.json URL, file URL pattern, headers).
+
+    The Prahari portal first, with this copy's organisation key; then GitHub directly. A mirror set with
+    PRAHARI_UPDATE_BASE (tests, private mirrors) replaces both. Every source is signature-checked the same way."""
+    if _env("UPDATE_BASE"):
+        return [(LATEST_URL, ASSET_URL, None)]
+    out = []
+    token = _portal_token()
+    if token:
+        out.append((PORTAL_UPDATES + "/latest.json", PORTAL_UPDATES + "/{tag}/{file}", {"X-Branch-Token": token}))
+    out.append((LATEST_URL, ASSET_URL, None))
+    return out
+
+
+class LicenceEnded(ValueError):
+    pass
+
+
+def fetch_latest(timeout=20, limit=64 * 1024):
+    """(raw signed latest.json, the source it came from). A portal answer that the licence has ended is final."""
+    last = None
+    for src in sources():
+        try:
+            return _get(src[0], timeout=timeout, limit=limit, headers=src[2]), src
+        except urllib.error.HTTPError as exc:
+            if exc.code == 402:
+                raise LicenceEnded("the Prahari licence of this organisation has ended - renew it on the Prahari "
+                                   "portal (Plan & billing) to get updates")
+            last = exc
+        except Exception as exc:
+            last = exc
+    raise last
+
+
+def fetch_asset(src, tag, file):
+    return _get(src[1].format(tag=tag, file=file), headers=src[2])
 
 
 def _get(url, timeout=60, limit=MAX_SIZE, headers=None):
@@ -324,7 +375,7 @@ class Updater:
                         raw = _get(source["base"].rstrip("/") + "/latest.json", timeout=20, limit=64 * 1024,
                                    headers=source.get("headers"))
                     else:
-                        raw = _get(LATEST_URL, timeout=20, limit=64 * 1024)
+                        raw, self._src = fetch_latest()
                 except urllib.error.HTTPError as exc:
                     if exc.code == 404:
                         raise ValueError("no signed release published on GitHub yet" if not source
@@ -366,7 +417,7 @@ class Updater:
         if source:
             data = _get(source["base"].rstrip("/") + "/" + asset["file"], headers=source.get("headers"))
         else:
-            data = _get(ASSET_URL.format(tag=tag, file=asset["file"]))
+            data = fetch_asset(getattr(self, "_src", None) or sources()[-1], tag, asset["file"])
         if hashlib.sha256(data).hexdigest() != asset["sha256"]:
             raise ValueError(f"{asset['file']} does not match the signed checksum - not installed")
         return data

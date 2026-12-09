@@ -284,7 +284,7 @@ function viewOverview(){
   var sb=((d.branch||{}).standby)?'<div class="card" style="margin-bottom:14px;border-color:#e0a02c"><h2>Standby - not monitoring</h2>'+
     '<div class="small">'+esc(d.branch.standby)+'</div><div class="small muted" style="margin-top:6px">Close this Prahari, or leave it running as a spare: '+
     'it takes over by itself if the other one stops.</div></div>':'';
-  return sb+portalBox+'<div class="kpis">'+
+  return licenceBox(d.branch||{})+sb+portalBox+'<div class="kpis">'+
     kpi('Devices monitored',h.monitored||0,(h.up||0)+' up · '+(h.degraded||0)+' degraded · '+(h.down||0)+' down')+
     kpi('Open incidents',h.open_incidents||0,(h.critical||0)+' critical')+
     kpi('Internet down',bps(t.total_down_bps||0),'up '+bps(t.total_up_bps||0)+' · '+(t.source||'no flow'))+
@@ -1694,6 +1694,12 @@ function testHeartbeat(){
   });
 }
 function portalAge(a){ if(a==null) return ''; a=Math.round(a); return a<90?a+' s':Math.round(a/60)+' min'; }
+function licenceBox(br){var l=br.licence;if(!l||!l.state||l.state==='internal')return '';
+  var d=l.days_left,when=l.until?new Date(l.until).toLocaleDateString():'',go=' Renew on the <a href="https://prahari.essensai.workers.dev/#billing" target="_blank" rel="noopener">Prahari portal</a> (Plan &amp; billing).';
+  if(l.state==='expired')return '<div class="card" style="margin-bottom:14px;border-color:#e05252"><h2>Prahari licence ended</h2><div class="small">This location still watches the network here, but it no longer reports to the portal and gets no updates.'+go+'</div></div>';
+  if(l.state==='grace')return '<div class="card" style="margin-bottom:14px;border-color:#e0a02c"><h2>Prahari licence ended on '+esc(when)+'</h2><div class="small">Reports to the portal continue for a few more days.'+go+'</div></div>';
+  if(d!=null&&d<=7)return '<div class="card" style="margin-bottom:14px;border-color:#e0a02c;padding:10px 14px"><span class="small"><b>'+(l.state==='trial'?'Free trial':'Prahari plan')+' ends in '+esc(d)+' day'+(d===1?'':'s')+'</b> ('+esc(when)+').'+go+'</span></div>';
+  return '';}
 function portalStatusHTML(){
   var st=(S.data||{}).settings||{}, br=(S.data||{}).branch||{};
   if(br.standby) return '<div class="small" style="margin-bottom:8px;color:#e0a02c"><b>Standby</b> - '+esc(br.standby)+'</div>';
