@@ -99,6 +99,13 @@ class Scanner:
 
     def connect_portal(self, token, site_name=""):
         """Save the portal token, start reporting and send the first report now. Returns (ok, message)."""
+        # Kept as insurance: portal reporting is in CORE, so a lapsed site still reports
+        # (that is how you see a customer go dark). If portal ever becomes a paid feature,
+        # drop it from CORE and this guard starts doing the work.
+        from . import licensing
+        if not licensing.allows("portal"):
+            return False, ("portal reporting needs a Prahari licence ("
+                           + licensing.summary()["state"] + ")")
         ok, msg = sites.connect_portal(token, site_name)
         if not ok:
             return ok, msg

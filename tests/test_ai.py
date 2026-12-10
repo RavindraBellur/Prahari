@@ -1,4 +1,5 @@
 """Claude diagnosis with a fake API client: no network, no cost."""
+import os
 import json
 import threading
 import types
@@ -37,6 +38,8 @@ class ClaudeDiagnosis(unittest.TestCase):
     def setUp(self):
         settings.reset()
         settings.save({"ai": {"enabled": True, "api_key": "sk-test", "max_per_hour": 20}})
+        if os.path.exists(ai.USAGE_PATH):          # 1.41.1: the budget is kept on disk
+            os.remove(ai.USAGE_PATH)
 
     def test_off_by_default_sends_nothing(self):
         settings.reset()

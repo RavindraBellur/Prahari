@@ -1598,16 +1598,21 @@ function aiCard(cfg){
     '<div class="field"><label>Effort</label><select id="aieffort">'+['low','medium','high','xhigh'].map(function(x){
       return '<option '+((cfg.effort||'high')===x?'selected':'')+'>'+x+'</option>';}).join('')+'</select></div>'+
     '<div class="field"><label>Max AI calls per hour</label><input type="number" id="aimax" value="'+
-      esc(cfg.max_per_hour||20)+'"></div></div>'+
+      esc(cfg.max_per_hour||20)+'"></div>'+
+    '<div class="field"><label>Max AI calls per month</label><input type="number" id="aimon" value="'+
+      esc(cfg.max_per_month||1000)+'"></div></div>'+
     '<div class="small muted" style="margin-bottom:8px">Status: '+(st.available?'ready':'not ready')+
       (st.last_error?' &middot; '+esc(st.last_error):'')+' &middot; '+(st.diagnosed||0)+' incident(s) diagnosed &middot; '+
-      (st.calls_last_hour||0)+' call(s) in the last hour</div>'+
+      (st.calls_last_hour||0)+' call(s) in the last hour &middot; '+
+      (st.month_calls||0)+'/'+(st.max_per_month||0)+' this month &middot; '+
+      (st.tokens_in||0)+' in / '+(st.tokens_out||0)+' out tokens</div>'+
     '<div style="display:flex;gap:8px;align-items:center"><button class="sm" onclick="testAI()">Test the key</button>'+
       '<span id="aimsg" class="small muted"></span></div></div>';
 }
 function aiPatch(){
   var p={enabled:chkVal('aien'),model:(document.getElementById('aimodel')||{}).value||'claude-opus-5-5',
-         effort:(document.getElementById('aieffort')||{}).value||'high',max_per_hour:num('aimax',20)};
+         effort:(document.getElementById('aieffort')||{}).value||'high',max_per_hour:num('aimax',20),
+         max_per_month:num('aimon',1000)};
   var k=strVal('aikey'); if(k) p.api_key=k.trim();
   return p;
 }

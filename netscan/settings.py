@@ -79,7 +79,7 @@ DEFAULTS = {
     "hosts": {"cpu_warn_pct": 90, "disk_warn_pct": 90, "mem_warn_pct": 92,
               "stale_minutes": 10},
     "ai": {"enabled": False, "api_key": "", "model": "claude-opus-5-5", "effort": "high",
-           "max_per_hour": 20},
+           "max_per_hour": 20, "max_per_month": 1000},
     "wan": {"interval_seconds": 600},
     "hub": {"enabled": False, "expect_minutes": 5, "sites": []},
     "branch": {"hub_url": "", "token": "", "interval_seconds": 30},

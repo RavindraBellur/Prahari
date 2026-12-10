@@ -1,4 +1,4 @@
-# Prahari · प्रहरी — 1.38.2
+# Prahari · प्रहरी — 1.41.1
 
 *Your network's 24x7 guard*
 
@@ -21,6 +21,13 @@ Windows 10/11 and Server; also runs on Linux/macOS.
 ![Overview](screenshot.png)
 
 ---
+
+## What's new in 1.41.1 — AI spend guards and an audit trail
+
+- **The AI budget survives a restart.** Hourly and monthly counters are kept in `ai-usage.json` beside the database, with a new monthly cap (default 1000 calls, Settings -> Claude AI). A crash loop can no longer hand back a fresh hourly allowance.
+- **Every Claude call writes one event:** model, incident id, duration, tokens in/out. The payload itself is never logged.
+- **Device text is treated as data, not instructions.** Both system prompts now say hostnames, SNMP descriptions, banners and syslog lines are untrusted, and to report an attempt to steer the model rather than follow it.
+- Thanks to the 1.41.1 review. Its HTTPS-by-default change is held back: it would break every existing dashboard link; use --make-cert / --tls today.
 
 ## What's new in 1.41.0 — the licence inside Prahari
 
