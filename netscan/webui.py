@@ -1230,7 +1230,7 @@ function viewSettings(){
    '<div class="card"><h2>Monitoring</h2>'+
      fld('Site name','site',s.site_name)+
      fld('Poll interval (seconds)','poll',s.poll_interval_seconds,'number')+
-     fld('SNMP community of your firewall / switches (read-only; comma separated)','snmpc',((s.discovery||{}).snmp_communities||[]).join(', '))+
+     fld('SNMP community of your firewall / switches (read-only; comma separated; kept encrypted - type the full list to change it)','snmpc',(function(c){return Array.isArray(c)?c.join(', '):(c||'');})((s.discovery||{}).snmp_communities))+
      '<div class="grid2">'+
        fld('Latency warn (ms)','lw',th.latency_warn_ms,'number')+
        fld('Latency critical (ms)','lc',th.latency_crit_ms,'number')+
@@ -1439,7 +1439,16 @@ function viewSettings(){
      '<div style="display:flex;gap:8px;align-items:center">'+
        '<button class="sm" onclick="backupNow()">Back up now</button>'+
        '<span id="bkmsg" class="small muted"></span></div>'+
+     chk('Encrypt backups with this PC\'s vault key','bkenc',(s.backup||{}).encrypt)+
+     '<div class="small muted">An encrypted backup opens only where <code>vault.key</code> is (beside the database). '+
+       'Copy vault.key somewhere safe before you rely on encrypted backups to move to another PC.</div>'+
      '<div class="small muted" id="bkstate" style="margin-top:8px"></div>'+
+   '</div>'+
+   '<div class="card" style="margin-top:14px"><h2>Sensor reach</h2>'+
+     chk('Allow sensors to check public (internet) addresses','scpub',(s.sensor_scope||{}).allow_public)+
+     fld('Folders SQLite sensors may open (comma separated)','scdirs',((s.sensor_scope||{}).sqlite_dirs||[]).join(', '))+
+     '<div class="small muted">Sensors run as the Prahari service account. By default they reach only your own LAN '+
+       'and never cloud metadata addresses; a SQLite sensor opens only files inside the folders listed here.</div>'+
    '</div>'+
    ((s.hub||{}).enabled?('<div class="card" style="margin-top:14px"><h2>Fleet update (head-office hub)</h2>'+
      '<div class="small muted" style="margin-bottom:8px">Type a version and every branch that is '+
@@ -1764,7 +1773,9 @@ function saveSettings(){
     sla_email:{enabled:chkVal('slen'),day:num('slday',1),hour:num('slhour',7),
                to:strVal('slto').split(',').map(function(x){return x.trim();}).filter(Boolean)},
     backup:{enabled:chkVal('bken'),every_hours:num('bkh',24),
-            keep_daily:num('bkday',7),keep_weekly:num('bkwk',4)},
+            keep_daily:num('bkday',7),keep_weekly:num('bkwk',4),encrypt:chkVal('bkenc')},
+    sensor_scope:{allow_public:chkVal('scpub'),
+                  sqlite_dirs:strVal('scdirs').split(',').map(function(x){return x.trim();}).filter(Boolean)},
     fleet_update:{version:strVal('upver').trim()},
     heartbeat:{enabled:chkVal('hben'),url:strVal('hburl'),interval_seconds:num('hbint',300)},
     update:{check:chkVal('upchk'),auto_install:document.getElementById('upauto')?chkVal('upauto'):true},

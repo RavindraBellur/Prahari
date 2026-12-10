@@ -30,6 +30,9 @@ SECRET_PATHS = (
     ("oidc", "client_secret"),
     ("push", "url"),
     ("ai", "api_key"),
+    # 1.41.2: a community string is a device credential, usually the same as the admin
+    # password on these switches. It belongs in the vault like every other secret.
+    ("discovery", "snmp_communities"),
 )
 
 
@@ -93,6 +96,13 @@ def decrypt_value(text):
         return ""
 
 
+def _map_secret(value, fn):
+    """Encrypt/decrypt a string, or each string in a list (snmp_communities is a list)."""
+    if isinstance(value, list):
+        return [fn(v) if isinstance(v, str) else v for v in value]
+    return fn(value)
+
+
 def seal(cfg):
     """Return a copy of cfg with the secret paths encrypted."""
     if not available():
@@ -101,7 +111,7 @@ def seal(cfg):
     for section, key in SECRET_PATHS:
         block = out.get(section)
         if isinstance(block, dict) and block.get(key):
-            block[key] = encrypt_value(block[key])
+            block[key] = _map_secret(block[key], encrypt_value)
     return out
 
 
@@ -111,8 +121,30 @@ def open_secrets(cfg):
     for section, key in SECRET_PATHS:
         block = out.get(section)
         if isinstance(block, dict) and block.get(key):
-            block[key] = decrypt_value(block[key])
+            block[key] = _map_secret(block[key], decrypt_value)
     return out
+
+
+def encrypt_bytes(data):
+    """AES-GCM for a file (backups). Returns None when crypto or the key is missing."""
+    AESGCM = _crypto()
+    key = _key()
+    if AESGCM is None or key is None:
+        return None
+    nonce = os.urandom(12)
+    return nonce + AESGCM(key).encrypt(nonce, data, None)
+
+
+def decrypt_bytes(blob):
+    """Inverse of encrypt_bytes. Returns None when it cannot be opened."""
+    AESGCM = _crypto()
+    key = _key()
+    if AESGCM is None or key is None or not blob or len(blob) < 13:
+        return None
+    try:
+        return AESGCM(key).decrypt(blob[:12], blob[12:], None)
+    except Exception:
+        return None
 
 
 def status():

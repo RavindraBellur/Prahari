@@ -97,6 +97,7 @@ DEFAULTS = {
     "wifi": {"enabled": True, "client_oid": ""},
     "sla_email": {"enabled": False, "day": 1, "hour": 7, "to": [], "last_sent": ""},
     "sensors": [],
+    "sensor_scope": {"allow_public": False, "sqlite_dirs": []},
     "systems": {"enabled": True, "cpu_warn": 90, "mem_warn": 90, "disk_warn": 90,
                 "bad_polls": 3, "interval_seconds": 120, "snmp": True},
     "escalation": {"enabled": False, "steps": [], "max_pages_per_incident": 3,
@@ -107,7 +108,8 @@ DEFAULTS = {
     "dependencies": {},
     "defaults_check": {"enabled": False, "i_own_this_network": False, "allow_ips": [],
                        "max_attempts": 12, "delay_ms": 350},
-    "backup": {"enabled": True, "every_hours": 24, "keep_daily": 7, "keep_weekly": 4},
+    "backup": {"enabled": True, "every_hours": 24, "keep_daily": 7, "keep_weekly": 4,
+               "encrypt": False},
     "fleet_update": {"version": ""},
     "update": {"check": True, "auto_install": True},
     "oidc": {"enabled": False, "issuer": "", "client_id": "", "client_secret": "",
@@ -156,11 +158,28 @@ def load():
         except Exception:
             data = {}
         _config = _deep_merge(DEFAULTS, data)
+        if isinstance(data, dict) and "sensor_scope" not in data:
+            _config["sensor_scope"] = _scope_for_existing(data.get("sensors"))
         try:
             _config = _vault().open_secrets(_config)
         except Exception:
             pass
         return _config
+
+
+def _scope_for_existing(sensors):
+    """1.41.2 limits sensors to the LAN and to listed SQLite folders. An install that already
+    has sensors keeps them working: public targets stay allowed and the folders of its
+    SQLite sensors are listed. A new install starts locked down."""
+    sensors = [x for x in (sensors or []) if isinstance(x, dict)]
+    allow_public = any((x.get("type") or "ping") not in ("sqlite", "dns") for x in sensors)
+    dirs = []
+    for x in sensors:
+        if x.get("type") == "sqlite" and x.get("target"):
+            folder = os.path.dirname(os.path.abspath(os.path.expanduser(str(x["target"]))))
+            if folder not in dirs:
+                dirs.append(folder)
+    return {"allow_public": allow_public, "sqlite_dirs": dirs}
 
 
 def reload():
@@ -218,6 +237,7 @@ def reset():
 MASK = "********"
 # Every secret the dashboard must never send back to a browser (viewers included).
 SECRET_FIELDS = (("email", "password"), ("ai", "api_key"), ("telegram", "token"),
+                 ("discovery", "snmp_communities"),
                  ("snmp_v3", "auth_password"), ("snmp_v3", "priv_password"),
                  ("oidc", "client_secret"), ("push", "url"), ("branch", "token"))
 
@@ -242,7 +262,13 @@ def drop_masked(patch):
     for section, field in SECRET_FIELDS:
         block = (patch or {}).get(section)
         if isinstance(block, dict):
-            if block.get(field) in (MASK, "******** saved"):
+            value = block.get(field)
+            # a masked list comes back as ["********"] after the dashboard splits the field
+            if value in (MASK, "******** saved") or (
+                    isinstance(value, list) and value and all(v in (MASK, "") for v in value)):
                 block.pop(field, None)
+            elif isinstance(value, list):
+                # "********, newvalue": never store the mask itself as a secret
+                block[field] = [v for v in value if v not in (MASK, "")]
             block.pop(field + "_set", None)
     return patch

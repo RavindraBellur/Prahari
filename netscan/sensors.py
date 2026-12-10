@@ -123,8 +123,168 @@ def default_sensors():
 
 
 # ------------------------------------------------------------------ checks --
+def _scope():
+    """(allow_public, sqlite_dirs) from Settings > Sensor reach."""
+    from . import settings
+    scope = settings.get("sensor_scope") or {}
+    return bool(scope.get("allow_public")), [str(d) for d in (scope.get("sqlite_dirs") or []) if d]
+
+
+_BLOCKED_NAMES = {"metadata", "metadata.google.internal", "instance-data"}
+# Cloud metadata endpoints. Link-local is otherwise accepted (real devices self-assign there).
+_BLOCKED_IPS = {"169.254.169.254", "fd00:ec2::254", "100.100.100.200", "169.254.170.2"}
+
+
+def _unwrap(ip):
+    """The IPv4 address hidden inside an IPv4-mapped, 6to4 or NAT64 IPv6 address, if any."""
+    import ipaddress
+    addr = ipaddress.ip_address(ip)
+    if addr.version == 6:
+        if addr.ipv4_mapped:
+            return addr.ipv4_mapped
+        if addr.sixtofour:
+            return addr.sixtofour
+        if addr in ipaddress.ip_network("64:ff9b::/96"):
+            return ipaddress.ip_address(int(addr) & 0xFFFFFFFF)
+    return addr
+
+
+def _ip_ok(ip, shown, allow_public):
+    """(ok, reason) for one resolved address."""
+    from . import safety
+    try:
+        addr = _unwrap(str(ip).split("%")[0])
+    except ValueError:
+        return False, f"{shown} is not an IP address"
+    if str(addr) in _BLOCKED_IPS or str(ip) in _BLOCKED_IPS:
+        return False, f"{shown} is a cloud metadata endpoint; sensors may not read it"
+    if addr.is_loopback:
+        return True, ""          # monitoring a service on this PC is legitimate
+    ok, _why = safety.private_target(str(addr))
+    if ok or allow_public:
+        return True, ""
+    return False, (f"{shown} is not a private LAN address - turn on "
+                   "Settings > Sensor reach > allow public addresses to monitor it")
+
+
+def _resolve_checked(host):
+    """(ok, reason, ip): resolve once, check every answer, hand back the address to use.
+
+    Callers connect to the returned IP (or re-check the connected peer), so a name that
+    answers differently a moment later (DNS rebinding) cannot slip past the check.
+    """
+    import ipaddress
+    host = (host or "").strip()
+    if not host:
+        return False, "no target", None
+    if host.lower().rstrip(".") in _BLOCKED_NAMES:
+        return False, f"{host} is a cloud metadata endpoint; sensors may not read it", None
+    allow_public, _dirs = _scope()
+    try:
+        ips = [str(ipaddress.ip_address(host.strip("[]")))]
+        is_name = False
+    except ValueError:
+        is_name = True
+        try:
+            ips = sorted({ai[4][0] for ai in socket.getaddrinfo(host, None)})
+        except OSError:
+            return False, f"cannot resolve {host}", None
+        if not ips:
+            return False, f"cannot resolve {host}", None
+    for ip in ips:
+        ok, why = _ip_ok(ip, f"{host} ({ip})" if is_name else host, allow_public)
+        if not ok:
+            return False, why, None
+    return True, "", ips[0]
+
+
+def _target_ok(host):
+    """(ok, reason): a sensor may only reach the private LAN unless the operator says otherwise.
+
+    Sensors run as the console's own account and can reach anything the PC can reach -
+    cloud metadata, router admin pages, other services on localhost. Same rule as the two
+    active features: your own LAN, or an explicit switch.
+    """
+    ok, why, _ip = _resolve_checked(host)
+    return ok, why
+
+
+def _peer_ok(sock, host):
+    """Check the address a socket actually connected to (closes the DNS-rebinding gap)."""
+    try:
+        peer = sock.getpeername()[0]
+    except OSError as exc:
+        raise ConnectionError(f"cannot read the connected address: {exc}")
+    ok, why = _ip_ok(peer, f"{host} ({peer})", _scope()[0])
+    if not ok:
+        try:
+            sock.close()
+        except OSError:
+            pass
+        raise ConnectionRefusedError(why)
+
+
+def _checked_opener(ctx):
+    """urllib opener whose every connection, redirects included, is re-checked."""
+    import http.client
+
+    class _HTTP(http.client.HTTPConnection):
+        def connect(self):
+            super().connect()
+            _peer_ok(self.sock, self.host)
+
+    class _HTTPS(http.client.HTTPSConnection):
+        def connect(self):
+            super().connect()
+            _peer_ok(self.sock, self.host)
+
+    class _HTTPHandler(urllib.request.HTTPHandler):
+        def http_open(self, req):
+            return self.do_open(_HTTP, req)
+
+    class _HTTPSHandler(urllib.request.HTTPSHandler):
+        def https_open(self, req):
+            return self.do_open(_HTTPS, req, context=ctx)
+
+    class _Redirect(urllib.request.HTTPRedirectHandler):
+        def redirect_request(self, req, fp, code, msg, headers, newurl):
+            ok, why = _url_ok(newurl)
+            if not ok:
+                raise urllib.error.URLError(f"redirect refused: {why}")
+            return super().redirect_request(req, fp, code, msg, headers, newurl)
+
+    return urllib.request.build_opener(_HTTPHandler, _HTTPSHandler(context=ctx), _Redirect)
+
+
+def _url_ok(url):
+    import urllib.parse
+    try:
+        host = urllib.parse.urlsplit(url or "").hostname
+    except ValueError:
+        host = None
+    return _target_ok(host)
+
+
+def _sqlite_ok(path):
+    """Only files inside the folders an administrator listed may be opened."""
+    _allow, dirs = _scope()
+    target = os.path.realpath(os.path.expanduser((path or "").strip()))
+    for folder in dirs:
+        base = os.path.realpath(os.path.expanduser(folder))
+        try:
+            if os.path.commonpath([target, base]) == base:
+                return True, ""
+        except ValueError:
+            continue
+    return False, ("this database is outside the folders listed in Settings > Sensor reach "
+                   "(sqlite folders), so the sensor will not open it")
+
+
 def check_http(sensor):
     url = sensor.get("target") or ""
+    ok, why = _url_ok(url)
+    if not ok:
+        return DOWN, 0, why
     want_status = int(sensor.get("expect_status") or 200)
     want_text = (sensor.get("expect_text") or "").strip()
     timeout = float(sensor.get("timeout") or 8)
@@ -135,7 +295,7 @@ def check_http(sensor):
         ctx.check_hostname = False
         ctx.verify_mode = ssl.CERT_NONE        # device with its own (self-signed) certificate
     try:
-        with urllib.request.urlopen(req, timeout=timeout, context=ctx) as resp:
+        with _checked_opener(ctx).open(req, timeout=timeout) as resp:
             body = resp.read(200000).decode("utf-8", "replace")
             elapsed = (time.time() - started) * 1000
             if resp.status != want_status:
@@ -153,11 +313,15 @@ def check_http(sensor):
 
 def check_tcp(sensor):
     host = sensor.get("target")
+    ok, why = _target_ok(host)
+    if not ok:
+        return DOWN, 0, why
     port = int(sensor.get("port") or 0)
     timeout = float(sensor.get("timeout") or 4)
     started = time.time()
     try:
-        with socket.create_connection((host, port), timeout=timeout):
+        with socket.create_connection((host, port), timeout=timeout) as sock:
+            _peer_ok(sock, host)
             elapsed = (time.time() - started) * 1000
             return UP, elapsed, f"port {port} open in {elapsed:.0f} ms"
     except Exception as exc:
@@ -182,6 +346,9 @@ def check_dns(sensor):
 
 def check_cert(sensor):
     host = sensor.get("target")
+    ok, why = _target_ok(host)
+    if not ok:
+        return DOWN, 0, why
     port = int(sensor.get("port") or 443)
     warn_days = int(sensor.get("warn_value") or 21)
     crit_days = int(sensor.get("crit_value") or 7)
@@ -205,6 +372,7 @@ def _cert_expiry(host, port, timeout):
     try:
         ctx = ssl.create_default_context()
         with socket.create_connection((host, port), timeout=timeout) as sock:
+            _peer_ok(sock, host)
             with ctx.wrap_socket(sock, server_hostname=host) as tls:
                 return ssl.cert_time_to_seconds(tls.getpeercert()["notAfter"]), True
     except ssl.SSLCertVerificationError:
@@ -213,6 +381,7 @@ def _cert_expiry(host, port, timeout):
     ctx.check_hostname = False
     ctx.verify_mode = ssl.CERT_NONE
     with socket.create_connection((host, port), timeout=timeout) as sock:
+        _peer_ok(sock, host)
         with ctx.wrap_socket(sock, server_hostname=host) as tls:
             der = tls.getpeercert(binary_form=True)
     from cryptography import x509
@@ -224,7 +393,9 @@ def _cert_expiry(host, port, timeout):
 
 def check_snmp(sensor):
     from . import snmp
-    host = sensor.get("target")
+    ok, why, host = _resolve_checked(sensor.get("target"))
+    if not ok:
+        return DOWN, 0, why
     oid = sensor.get("oid") or ""
     community = sensor.get("community") or "public"
     try:
@@ -250,7 +421,9 @@ def check_snmp(sensor):
 
 def check_ping(sensor):
     from . import discovery
-    host = sensor.get("target")
+    ok, why, host = _resolve_checked(sensor.get("target"))
+    if not ok:
+        return DOWN, 0, why
     started = time.time()
     ok = discovery.ping(host, int(float(sensor.get("timeout") or 2) * 1000))
     elapsed = (time.time() - started) * 1000
@@ -376,6 +549,9 @@ def check_sqlite(sensor):
         return DOWN, 0, "a database path and a query are required"
     if not query.lower().startswith(("select", "with")) or ";" in query:
         return DOWN, 0, "only a single SELECT is allowed"
+    ok, why = _sqlite_ok(path)
+    if not ok:
+        return DOWN, 0, why
     if not os.path.exists(path):
         return DOWN, 0, "database file not found"
     try:

@@ -1,4 +1,4 @@
-# Prahari · प्रहरी — 1.41.1
+# Prahari · प्रहरी — 1.41.2
 
 *Your network's 24x7 guard*
 
@@ -21,6 +21,24 @@ Windows 10/11 and Server; also runs on Linux/macOS.
 ![Overview](screenshot.png)
 
 ---
+
+## What's new in 1.41.2 — sensor reach, vaulted community strings, optional encrypted backups
+
+- **SNMP community strings are encrypted at rest.** They were the last device credential
+  sitting in clear text in `config.json`; now they are sealed like the SMTP password, and
+  the dashboard shows a mask instead of the value (type the full list to change it).
+- **Sensors reach only your own LAN unless you say otherwise.** An `http`, `tcp`, `cert`,
+  `snmp` or `ping` sensor pointed at a public address is refused until an administrator
+  turns on *Settings > Sensor reach > allow public addresses*; cloud metadata addresses are
+  always refused, also when wrapped in IPv6, reached through a redirect, or behind a name
+  that resolves differently a moment later - every connection is checked where it lands. A `sqlite` sensor may only open files inside the folders listed there.
+  An install that already has sensors keeps them working: on upgrade, public targets stay
+  allowed and the folders of existing SQLite sensors are listed.
+- **Backups can be encrypted** with the vault key (*Settings > Database backup*). Off by
+  default: an encrypted copy opens only where `vault.key` is, so copy that file somewhere
+  safe first. Plain backups still verify and restore.
+- **`--no-auth` is refused on anything but 127.0.0.1**, instead of warning and serving an
+  open console to the network.
 
 ## What's new in 1.41.1 — AI spend guards and an audit trail
 

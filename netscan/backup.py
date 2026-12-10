@@ -18,6 +18,11 @@ from . import settings, store
 BACKUP_DIR = os.path.join(os.path.dirname(store.DB_PATH), "backups")
 KEEP_DAILY = 7
 KEEP_WEEKLY = 4
+# 1.41.2: a backup is the whole database - users, password hashes, API token hashes. With
+# Settings > Database backup > encrypt it is written sealed with the vault key and marked
+# with this magic. Off by default: an encrypted copy restores only where vault.key is.
+# Plain copies (a file starting "SQLite format 3") always verify and restore.
+MAGIC = b"PRHBAK1\n"
 
 
 def _stamp(ts=None):
@@ -52,8 +57,56 @@ def make(keep_daily=KEEP_DAILY, keep_weekly=KEEP_WEEKLY):
             pass
         raise RuntimeError("the backup copy failed its integrity check and was discarded")
 
+    if (settings.get("backup") or {}).get("encrypt"):
+        _seal_file(target)
     rotate(keep_daily, keep_weekly)
     return target, os.path.getsize(target)
+
+
+def _seal_file(path):
+    """Encrypt the finished copy in place. Falls back to a plain file and says so."""
+    from . import vault
+    try:
+        with open(path, "rb") as fh:
+            blob = fh.read()
+        sealed = vault.encrypt_bytes(blob)
+        if not sealed:
+            store.add_event("backup", "medium",
+                            "backup written unencrypted: the 'cryptography' package is missing")
+            return False
+        tmp = path + ".tmp"
+        with open(tmp, "wb") as fh:
+            fh.write(MAGIC + sealed)
+        os.replace(tmp, path)
+        try:
+            os.chmod(path, 0o600)
+        except OSError:
+            pass
+        return True
+    except Exception as exc:
+        store.add_event("backup", "medium", f"backup could not be encrypted: {exc}")
+        return False
+
+
+def _readable(path):
+    """(path, temp): decrypt an encrypted backup to a temp file; plain files pass through."""
+    try:
+        with open(path, "rb") as fh:
+            head = fh.read(len(MAGIC))
+            if head != MAGIC:
+                return path, None
+            sealed = fh.read()
+    except OSError:
+        return path, None
+    from . import vault
+    plain = vault.decrypt_bytes(sealed)
+    if plain is None:
+        return None, None
+    import tempfile
+    fd, tmp = tempfile.mkstemp(suffix=".db", prefix="prahari-restore-")
+    with os.fdopen(fd, "wb") as fh:
+        fh.write(plain)
+    return tmp, tmp
 
 
 def rotate(keep_daily=KEEP_DAILY, keep_weekly=KEEP_WEEKLY):
@@ -95,8 +148,13 @@ def listing(limit=20):
     for name in names:
         path = os.path.join(BACKUP_DIR, name)
         try:
+            try:
+                with open(path, "rb") as fh:
+                    encrypted = fh.read(len(MAGIC)) == MAGIC
+            except OSError:
+                encrypted = False
             out.append({"name": name, "bytes": os.path.getsize(path),
-                        "when": os.path.getmtime(path)})
+                        "when": os.path.getmtime(path), "encrypted": encrypted})
         except OSError:
             continue
     return out
@@ -104,6 +162,20 @@ def listing(limit=20):
 
 def verify(path):
     """Is this file a usable Prahari database?"""
+    use, temp = _readable(path)
+    if use is None:
+        return False, ["the backup is encrypted with a key this PC does not have"]
+    try:
+        return _verify_file(use)
+    finally:
+        if temp:
+            try:
+                os.remove(temp)
+            except OSError:
+                pass
+
+
+def _verify_file(path):
     try:
         conn = sqlite3.connect(path)
         ok = conn.execute("PRAGMA integrity_check").fetchone()[0]
@@ -121,6 +193,20 @@ def restore(path, confirm=False):
     Returns (ok, message). Nothing happens unless confirm is True - a restore overwrites
     the live database, and that is not something to do by accident.
     """
+    use, temp = _readable(path)
+    if use is None:
+        return False, f"{path} is encrypted with a key this PC does not have"
+    try:
+        return _restore_from(use, confirm, shown=path)
+    finally:
+        if temp:
+            try:
+                os.remove(temp)
+            except OSError:
+                pass
+
+
+def _restore_from(path, confirm=False, shown=None):
     if not confirm:
         return False, "refusing to overwrite the live database without --confirm"
     if not os.path.exists(path):

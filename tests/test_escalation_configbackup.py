@@ -39,6 +39,7 @@ class SqliteSensor(unittest.TestCase):
         c.execute("CREATE TABLE invoices (id INTEGER, created TEXT)")
         c.executemany("INSERT INTO invoices VALUES (?, datetime('now'))", [(1,), (2,), (3,)])
         c.commit(); c.close()
+        settings.save({"sensor_scope": {"sqlite_dirs": [d]}})   # 1.41.2: listed folders only
 
     def sensor(self, query, **kw):
         return dict({"type": "sqlite", "target": self.db, "query": query,

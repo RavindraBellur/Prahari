@@ -652,6 +652,12 @@ def main(argv=None):
 
     bind_host = "0.0.0.0" if args.lan else args.host
 
+    # 1.41.2: --no-auth is a development switch. It must never reach a network address.
+    if args.no_auth and bind_host not in ("127.0.0.1", "localhost", "::1"):
+        print(f"  --no-auth is only allowed on 127.0.0.1 - refusing to serve an open console on {bind_host}.")
+        print("  Drop --lan/--host, or drop --no-auth and sign in.")
+        return 1
+
     if not args.serve:
         sc.start_scan()
 
@@ -711,7 +717,7 @@ def main(argv=None):
         print("  LICENCE: " + _licensing.summary()["message"])
     except Exception as exc:
         print(f"  LICENCE: could not be checked ({exc})")
-    urls = webui.lan_urls(port)
+    urls = webui.lan_urls(port, scheme="https" if tls_arg else "http")
     print()
     print("  " + "-" * 56)
     print("   DASHBOARD - open this address in Edge or Chrome:")
