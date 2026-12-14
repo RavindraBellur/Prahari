@@ -1,4 +1,4 @@
-# Prahari · प्रहरी — 1.41.2
+# Prahari · प्रहरी — 1.41.3
 
 *Your network's 24x7 guard*
 
@@ -21,6 +21,14 @@ Windows 10/11 and Server; also runs on Linux/macOS.
 ![Overview](screenshot.png)
 
 ---
+
+## What's new in 1.41.3 — Corporate Office in the sites API, Claude connector
+
+- `GET /api/v1/sites` now includes the Corporate Office. It was always left out, so API
+  clients saw only the branches.
+- `tools/prahari_agent.py`: one file that connects Claude (MCP) to this console, checks the
+  address and token, and writes trend snapshots. Read-only unless you allow closing incidents.
+  Run `python prahari_agent.py docs` for the guide.
 
 ## What's new in 1.41.2 — sensor reach, vaulted community strings, optional encrypted backups
 
