@@ -2604,7 +2604,7 @@ class Handler(BaseHTTPRequestHandler):
             return self._json(scanner.reports(max(1, min(hours, 720)), 7))
         if path == "/api/v1/sites":
             from . import sites as sites_mod
-            return self._json(sites_mod.hub_overview())
+            return self._json(sites_mod.hub_overview(self.scanner))
         if path == "/api/v1/traffic":
             return self._json(scanner.traffic_view())
         if path == "/api/v1/hosts":

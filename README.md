@@ -1285,7 +1285,7 @@ run.bat --api-token-create siem-poller --api-token-scope read
 | `GET /api/v1/incidents?state=open` | incidents with diagnosis |
 | `GET /api/v1/reports?hours=168` | availability and MTTR |
 | `GET /api/v1/traffic` | per-device internet usage |
-| `GET /api/v1/sites` | branch roll-up |
+| `GET /api/v1/sites` | Corporate Office and branch roll-up |
 | `GET /api/v1/health` | health summary (good for an uptime probe) |
 | `GET /api/v1/hosts` | host agent metrics with threshold flags |
 | `POST /api/v1/agent/report` | where the agent posts (needs a `write` token) |
