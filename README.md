@@ -1,4 +1,4 @@
-# Prahari · प्रहरी — 1.41.3
+# Prahari · प्रहरी — 1.41.4
 
 *Your network's 24x7 guard*
 
@@ -21,6 +21,12 @@ Windows 10/11 and Server; also runs on Linux/macOS.
 ![Overview](screenshot.png)
 
 ---
+
+## What's new in 1.41.4 — commands work while Prahari runs in the background
+
+- One-job commands (`--api-token-create`, `--api-tokens`, `--licence`, `--check-update`, ...)
+  used to stop with "already running in the background" on a PC where Prahari runs as a
+  background task. They now run; only a second dashboard is still refused.
 
 ## What's new in 1.41.3 — Corporate Office in the sites API, Claude connector
 

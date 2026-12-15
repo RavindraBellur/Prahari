@@ -84,6 +84,18 @@ def start_auto_rescan(sc, seconds):
     threading.Thread(target=loop, daemon=True, name="auto-rescan").start()
 
 
+# Options that do one job and exit without starting the dashboard.
+ONE_JOB = ("machine_id", "install_licence", "licence", "selftest_update", "limits", "check_update",
+           "update_now", "set_password", "install_tailscale", "fleet_setup", "config_backup", "backups",
+           "restore", "heartbeat_provision", "csr", "cert_status", "make_cert", "api_token_create",
+           "api_tokens", "new_branch_token", "refresh_oui")
+
+
+def _one_job(args):
+    return (any(getattr(args, name, None) for name in ONE_JOB)
+            or args.sla_fleet is not None or args.sla_report is not None)
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description="LAN device discovery and bandwidth monitor")
     parser.add_argument("--scan", action="store_true", help="scan once, print report, exit")
@@ -219,7 +231,10 @@ def main(argv=None):
         print("  " + msg)
         return 0 if ok else 1
     # Prahari already runs in the background on this PC: do not start a second copy, point to it instead.
-    if not args.background and service_mod.supported() and service_mod.installed() and service_mod.port_busy(args.port):
+    # Commands that do one job and exit (create a token, show the licence, ...) still run: they never
+    # start a dashboard, and the background copy is often exactly what they are for.
+    if (not args.background and not _one_job(args) and service_mod.supported()
+            and service_mod.installed() and service_mod.port_busy(args.port)):
         print()
         print("  Prahari is already running in the background on this PC.")
         print(f"  Open the dashboard: http://127.0.0.1:{args.port}/   (this window can be closed)")
