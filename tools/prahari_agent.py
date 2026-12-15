@@ -7,7 +7,9 @@ prahari_agent.py — one file, three jobs, no other file needed.
   prahari_agent.py snapshot --out DIR    write a timestamped snapshot + trend.csv
   prahari_agent.py ask ["question"]      answer from live data with Sarvam AI (no question: chat)
 
-Config (environment, or flags where noted):
+  prahari_agent.py init                  write a prahari.env settings file to fill in
+
+Config (environment, or a prahari.env file beside this script/exe; the environment wins):
   PRAHARI_URL           console base URL, default http://127.0.0.1:8777
   PRAHARI_TOKEN         API token nsk_...  — run.bat --api-token-create noc-agent --api-token-scope read
   PRAHARI_TIMEOUT       seconds per request, default 15
@@ -18,8 +20,7 @@ Config (environment, or flags where noted):
   SARVAM_MODEL          for `ask`, default sarvam-105b
 
 Build a Windows .exe from this file (run on Windows, not here):
-  pip install pyinstaller mcp
-  pyinstaller --onefile --collect-all mcp --name prahari-agent prahari_agent.py
+  python prahari_agent.py build-exe --run
 
 Design
   * `check` and `snapshot` are stdlib-only; the MCP SDK is imported lazily by
@@ -47,7 +48,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
-VERSION = "1.0.2"
+VERSION = "1.0.3"
 
 GUIDE = r"""# Prahari agent — one file, everything in it
 
@@ -57,6 +58,7 @@ and its own Windows build script. Nothing else needs to ship.
 ## Commands
 
     prahari_agent.py serve                 MCP connector over stdio (default)
+    prahari_agent.py init                  write a prahari.env settings file to fill in
     prahari_agent.py check                 reachability + token + live summary
     prahari_agent.py snapshot --out DIR    snapshot + trend.csv into a synced folder
     prahari_agent.py ask ["question"]      answer from live data with Sarvam AI
@@ -84,6 +86,15 @@ Prahari's own security review ranks a publicly reachable dashboard as risk one.
     set PRAHARI_URL=http://10.0.0.5:8777
     set PRAHARI_TOKEN=nsk_...
     python prahari_agent.py check
+
+Or keep the settings in a file instead of typing them each time:
+
+    python prahari_agent.py init       (writes prahari.env beside this script or exe)
+    notepad prahari.env                (fill in PRAHARI_URL and PRAHARI_TOKEN)
+    icacls prahari.env /inheritance:r /grant:r "%USERNAME%:F"
+
+The icacls line lets only your Windows account read the token. Never commit or email
+prahari.env. A setting in the environment wins over the file.
 
 One line tells you whether URL, token and licence are all good, plus how many
 sites and open incidents the console reports. If it says licence, that is a
@@ -164,16 +175,16 @@ Run ON WINDOWS (PyInstaller cannot cross-compile):
 
     python prahari_agent.py build-exe --run
 
-or, by hand:
-
-    pip install pyinstaller mcp
-    pyinstaller --onefile --collect-all mcp --name prahari-agent prahari_agent.py
+Without --run it only writes build_prahari_exe.bat, to run yourself. Do not build with
+--collect-all mcp: it pulls in mcp.cli, which exits when typer is missing and stops the build.
 
 The result is dist\prahari-agent.exe — unsigned, so SmartScreen warns once. Then
 the client config above uses "command": "C:/path/to/prahari-agent.exe" and
-"args": ["serve"].
+"args": ["serve"]. With a prahari.env beside the exe, the "env" block is not needed.
 
 ## 8. Settings
+
+Set these in the environment or in prahari.env:
 
     PRAHARI_URL           default http://127.0.0.1:8777
     PRAHARI_TOKEN         nsk_..., required
@@ -187,7 +198,7 @@ the client config above uses "command": "C:/path/to/prahari-agent.exe" and
 
 ## 9. Troubleshooting
 
-    PRAHARI_TOKEN is not set      env not passed to the client — put it in the config env
+    PRAHARI_TOKEN is not set      put it in prahari.env beside the script/exe, or in the client config env
     HTTP 401/403                  token wrong, revoked, or read-scope on a write call
     403 mentioning licence        plan lapsed past grace; features and API pause
     cannot reach ...              not on the LAN or tailnet; run it where it can route
@@ -210,6 +221,48 @@ self-signed LAN certificates and must never be used across the public internet.
 Everything returned is operational data from your own console; it leaves the
 network only if the agent it feeds sends it somewhere.
 """
+
+CONFIG_NAME = "prahari.env"
+
+CONFIG_TEMPLATE = """\
+# Settings for prahari_agent. Keep this file beside prahari_agent.py or prahari-agent.exe.
+# It holds a token: never commit or email it. Let only your Windows account read it:
+#   icacls prahari.env /inheritance:r /grant:r "%USERNAME%:F"
+
+PRAHARI_URL=http://127.0.0.1:8777
+PRAHARI_TOKEN=
+PRAHARI_ALLOW_WRITE=0
+
+# only for `ask`
+SARVAM_API_KEY=
+"""
+
+
+def _app_dir() -> Path:
+    """The folder this script, or the built exe, sits in."""
+    return Path(sys.executable if getattr(sys, "frozen", False) else __file__).resolve().parent
+
+
+def load_config(folder: Path) -> Path | None:
+    """Fill gaps in the environment from prahari.env. Returns the file read, if any.
+
+    Only the script's own folder is read, never the current directory: a prahari.env
+    planted elsewhere could otherwise send the token to another address.
+    """
+    path = folder / CONFIG_NAME
+    try:
+        text = path.read_text(encoding="utf-8-sig", errors="replace")
+    except OSError:
+        return None
+    for line in text.splitlines():
+        key, eq, value = line.strip().partition("=")
+        key, value = key.strip(), value.strip().strip("\"'")
+        if eq and value and key.startswith(("PRAHARI_", "SARVAM_")) and not os.environ.get(key):
+            os.environ[key] = value
+    return path
+
+
+CONFIG_FILE = load_config(_app_dir())
 
 BASE = os.environ.get("PRAHARI_URL", "http://127.0.0.1:8777").rstrip("/")
 TOKEN = os.environ.get("PRAHARI_TOKEN", "").strip()
@@ -234,8 +287,8 @@ def _request(path: str, method: str = "GET", body: dict | None = None) -> Any:
     if not TOKEN:
         raise PrahariError(
             "PRAHARI_TOKEN is not set. Create one on the console with "
-            "`run.bat --api-token-create noc-agent --api-token-scope read` and pass it "
-            "in the environment. No request was sent."
+            "`run.bat --api-token-create noc-agent --api-token-scope read` and put it "
+            "in prahari.env (see `init`) or the environment. No request was sent."
         )
     url = f"{BASE}{path}"
     data = json.dumps(body).encode() if body is not None else None
@@ -486,7 +539,7 @@ def cmd_snapshot(a: argparse.Namespace) -> int:
 
 
 def cmd_check(_: argparse.Namespace) -> int:
-    print(f"prahari_agent {VERSION}\n  console: {BASE}\n  token:   {'set' if TOKEN else 'MISSING'}"
+    print(f"prahari_agent {VERSION}\n  config:  {CONFIG_FILE or 'environment only'}\n  console: {BASE}\n  token:   {'set' if TOKEN else 'MISSING'}"
           f"\n  write:   {'enabled' if ALLOW_WRITE else 'disabled'}")
     try:
         health = _request("/api/v1/health")
@@ -619,7 +672,8 @@ def cmd_serve(_: argparse.Namespace) -> int:
         print(
             "PRAHARI_TOKEN is not set. Create one on the console:\n"
             "  run.bat --api-token-create noc-agent --api-token-scope read\n"
-            "then set PRAHARI_TOKEN=nsk_... and PRAHARI_URL=http://<prahari-pc>:8777",
+            "then set PRAHARI_TOKEN=nsk_... and PRAHARI_URL=http://<prahari-pc>:8777\n"
+            "in prahari.env (`init` writes one) or in the environment",
             file=sys.stderr,
         )
         return 2
@@ -781,6 +835,20 @@ def cmd_ask(a: argparse.Namespace) -> int:
         history += [{"role": "user", "content": question}, {"role": "assistant", "content": answer}]
 
 
+def cmd_init(_: argparse.Namespace) -> int:
+    path = _app_dir() / CONFIG_NAME
+    try:
+        with path.open("x", encoding="utf-8") as f:
+            f.write(CONFIG_TEMPLATE)
+    except FileExistsError:
+        print(f"{path} already exists; left as it is.", file=sys.stderr)
+        return 2
+    if os.name != "nt":
+        path.chmod(0o600)
+    print(f"Wrote {path}\nFill in PRAHARI_URL and PRAHARI_TOKEN, then run `check`.")
+    return 0
+
+
 def cmd_docs(a: argparse.Namespace) -> int:
     if a.write:
         p = Path(a.write)
@@ -800,7 +868,10 @@ where python >nul 2>nul || (echo Python not found. Install 3.10+ and tick "Add t
 python --version
 python -m pip install --upgrade pip >nul
 python -m pip install --upgrade pyinstaller mcp || (echo pip failed. & exit /b 1)
-python -m PyInstaller --onefile --collect-all mcp --name prahari-agent prahari_agent.py || (echo Build failed. & exit /b 1)
+REM Not --collect-all mcp: that imports mcp.cli, which exits without typer and fails the build.
+python -m PyInstaller --onefile --clean --noconfirm --name prahari-agent ^
+  --collect-submodules mcp.server --collect-submodules mcp.shared --collect-submodules anyio ^
+  --hidden-import mcp.server.mcpserver --exclude-module mcp.cli prahari_agent.py || (echo Build failed. & exit /b 1)
 dist\prahari-agent.exe --version || (echo Built but did not run - try --onedir instead of --onefile. & exit /b 1)
 echo.
 echo Done: dist\prahari-agent.exe
@@ -821,9 +892,8 @@ def cmd_build(a: argparse.Namespace) -> int:
         return 0
     if os.name != "nt":
         print(
-            "Not Windows, so the .bat cannot run here. On Windows:\n"
-            "  pip install pyinstaller mcp\n"
-            "  pyinstaller --onefile --collect-all mcp --name prahari-agent prahari_agent.py"
+            "Not Windows, so the .bat cannot run here. Copy it and prahari_agent.py into one "
+            "folder on a Windows PC and run it there."
         )
         return 0
     import subprocess
@@ -840,6 +910,7 @@ def main(argv: list[str] | None = None) -> int:
     sub = ap.add_subparsers(dest="cmd")
 
     sub.add_parser("serve", help="run the MCP connector over stdio (default)")
+    sub.add_parser("init", help="write a prahari.env settings file beside this script or exe")
     sub.add_parser("check", help="verify reachability and token, print a summary")
 
     kp = sub.add_parser("ask", help="answer a question from live data with Sarvam AI (no question: chat)")
@@ -861,6 +932,8 @@ def main(argv: list[str] | None = None) -> int:
     cmd = a.cmd or "serve"
     if cmd == "serve":
         return cmd_serve(a)
+    if cmd == "init":
+        return cmd_init(a)
     if cmd == "check":
         return cmd_check(a)
     if cmd == "ask":

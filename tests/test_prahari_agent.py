@@ -7,6 +7,7 @@ import importlib.util
 import io
 import json
 import os
+import pathlib
 import tempfile
 import threading
 import time
@@ -212,6 +213,39 @@ class AskWithSarvam(_Console):
             self.ask("hi")
         text = json.dumps(FakeSarvam.seen[0]["body"])
         self.assertIn("cannot reach", text)
+
+
+class SettingsFile(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.dir = pathlib.Path(tmp.name)
+
+    def load(self, text, **environ):
+        (self.dir / "prahari.env").write_text(text, encoding="utf-8-sig")
+        with mock.patch.dict(os.environ, environ, clear=True):
+            agent.load_config(self.dir)
+            return dict(os.environ)
+
+    def test_file_fills_gaps_and_the_environment_wins(self):
+        env = self.load('# note\nPRAHARI_URL="http://file:8777"\nPRAHARI_TOKEN = nsk_a=b\n',
+                        PRAHARI_URL="http://env:8777")
+        self.assertEqual(env, {"PRAHARI_URL": "http://env:8777", "PRAHARI_TOKEN": "nsk_a=b"})
+
+    def test_other_names_and_blank_values_are_ignored(self):
+        self.assertEqual(self.load("PATH=/evil\nPRAHARI_TIMEOUT=\n# PRAHARI_TOKEN=x\n"), {})
+
+    def test_no_file_is_fine(self):
+        self.assertIsNone(agent.load_config(self.dir))
+
+    def test_init_never_overwrites(self):
+        out = io.StringIO()
+        with mock.patch.object(agent, "_app_dir", return_value=self.dir), \
+                contextlib.redirect_stdout(out), contextlib.redirect_stderr(out):
+            self.assertEqual(agent.cmd_init(Namespace()), 0)
+            (self.dir / "prahari.env").write_text("PRAHARI_TOKEN=nsk_mine\n", encoding="utf-8")
+            self.assertEqual(agent.cmd_init(Namespace()), 2)
+        self.assertIn("nsk_mine", (self.dir / "prahari.env").read_text(encoding="utf-8"))
 
 
 if __name__ == "__main__":
