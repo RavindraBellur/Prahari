@@ -5,6 +5,7 @@ prahari_agent.py — one file, three jobs, no other file needed.
   prahari_agent.py serve                 MCP connector over stdio (default)
   prahari_agent.py check                 is the console reachable, is the token good
   prahari_agent.py snapshot --out DIR    write a timestamped snapshot + trend.csv
+  prahari_agent.py ask ["question"]      answer from live data with Sarvam AI (no question: chat)
 
 Config (environment, or flags where noted):
   PRAHARI_URL           console base URL, default http://127.0.0.1:8777
@@ -13,6 +14,8 @@ Config (environment, or flags where noted):
   PRAHARI_INSECURE_TLS  1 to accept a self-signed cert (LAN/Tailscale only)
   PRAHARI_ALLOW_WRITE   1 to enable the single write tool (close/ack an incident)
   PRAHARI_MAX_ITEMS     max rows per tool response, default 40
+  SARVAM_API_KEY        for `ask` only: key from indus.sarvam.ai -> API Keys
+  SARVAM_MODEL          for `ask`, default sarvam-105b
 
 Build a Windows .exe from this file (run on Windows, not here):
   pip install pyinstaller mcp
@@ -44,7 +47,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
-VERSION = "1.0.1"
+VERSION = "1.0.2"
 
 GUIDE = r"""# Prahari agent — one file, everything in it
 
@@ -56,6 +59,7 @@ and its own Windows build script. Nothing else needs to ship.
     prahari_agent.py serve                 MCP connector over stdio (default)
     prahari_agent.py check                 reachability + token + live summary
     prahari_agent.py snapshot --out DIR    snapshot + trend.csv into a synced folder
+    prahari_agent.py ask ["question"]      answer from live data with Sarvam AI
     prahari_agent.py docs [--write FILE]   print this guide, or save it as markdown
     prahari_agent.py build-exe [--run]     write the Windows .bat that builds the exe
 
@@ -139,6 +143,21 @@ Every 15 minutes (Windows):
 Add --webhook <url> to also POST the one-line summary. Prefer the PRAHARI_TOKEN
 environment variable over any flag, so the token stays out of task definitions.
 
+## 6b. Ask Sarvam AI instead of Claude
+
+`ask` needs no MCP and no Claude: it reads the console with the same read token, sends a
+compact summary (health, open incidents, devices that are down or degraded, sites) and your
+question to Sarvam AI, and prints the answer. Ask in English, Kannada, Hindi or any language
+Sarvam reads; it answers in the same language.
+
+    set SARVAM_API_KEY=sk_...          (indus.sarvam.ai -> API Keys)
+    python prahari_agent.py ask "Is anything down?"
+    python prahari_agent.py ask        (chat: one question after another, blank line quits)
+
+What leaves the network: that summary (device names, IP addresses, incident titles) goes to
+Sarvam with each question. The Prahari token never does. Each question costs Sarvam credit,
+mostly for the model's reasoning (roughly 2,000-6,000 tokens).
+
 ## 7. Build a single .exe
 
 Run ON WINDOWS (PyInstaller cannot cross-compile):
@@ -162,6 +181,9 @@ the client config above uses "command": "C:/path/to/prahari-agent.exe" and
     PRAHARI_INSECURE_TLS  1 accepts a self-signed cert (LAN/Tailscale only)
     PRAHARI_ALLOW_WRITE   1 enables prahari_close_incident
     PRAHARI_MAX_ITEMS     max rows per tool response, default 40
+    SARVAM_API_KEY        for `ask`: Sarvam API key, required there
+    SARVAM_MODEL          for `ask`: default sarvam-105b
+    SARVAM_URL            for `ask`: default https://api.sarvam.ai/v1/chat/completions
 
 ## 9. Troubleshooting
 
@@ -176,6 +198,8 @@ the client config above uses "command": "C:/path/to/prahari-agent.exe" and
     Corporate Office missing      Prahari 1.41.2 and earlier leave it out of the sites API; update Prahari
     worst site says "none"        every listed site is reporting, with no gateway, device or incident problem.
                                   It says nothing about a site that is not in the list
+    ask: Sarvam HTTP 401/403      SARVAM_API_KEY wrong (real keys start sk_)
+    ask: Sarvam HTTP 402/429      out of Sarvam credit, or too many questions at once
     close note not saved          this Prahari version ignores the note and closes outright; log the reason elsewhere
 
 ## 10. Security
@@ -603,6 +627,160 @@ def cmd_serve(_: argparse.Namespace) -> int:
     return 0
 
 
+# ------------------------------------------------------------------ ask (Sarvam)
+
+SARVAM_URL = os.environ.get("SARVAM_URL", "https://api.sarvam.ai/v1/chat/completions")
+SARVAM_MODEL = os.environ.get("SARVAM_MODEL", "sarvam-105b")
+SARVAM_TIMEOUT = float(os.environ.get("SARVAM_TIMEOUT", "120"))
+CONTEXT_CHARS = 16000
+
+ASK_SYSTEM = (
+    "You are the network assistant for an IT team. You answer only from the Prahari data "
+    "supplied with each question: live health, open incidents, devices that are down or "
+    "degraded, and sites. Prahari is the team's own network monitor. Rules: never invent a "
+    "device, IP address, number or cause that is not in the data; when the data cannot answer, "
+    "say so and say what to check in the Prahari dashboard. Use Prahari's own diagnosis when an "
+    "incident has one. Mention how old the data is when it matters. If a part of the data has an "
+    "\"error\", say that part could not be read. Keep answers short and practical: what is "
+    "wrong, where, and what to check first. Reply in the language of the question."
+)
+
+
+def _clip(v: Any, n: int = 200) -> Any:
+    return v[:n] if isinstance(v, str) else v
+
+
+def gather() -> dict:
+    """A compact picture of the console for a language model; a failed part says so."""
+    ctx: dict[str, Any] = {"read_at_utc": _now()}
+
+    def part(name: str, fn) -> None:
+        try:
+            ctx[name] = fn()
+        except PrahariError as e:
+            ctx[name] = {"error": str(e)[:300]}
+
+    part("health", lambda: _request("/api/v1/health"))
+
+    def incidents() -> dict:
+        rows = _rows(_request("/api/v1/incidents?state=open"))
+        keep = ("id", "title", "severity", "device_name", "device_ip", "device_type",
+                "opened_human", "last_state", "last_latency", "last_loss")
+        dkeep = ("category_label", "confidence", "root_cause", "user_impact")
+
+        def one(r: dict) -> dict:
+            item = {k: _clip(r.get(k)) for k in keep if r.get(k) not in (None, "", [])}
+            d = r.get("diagnosis") if isinstance(r.get("diagnosis"), dict) else {}
+            diag = {k: _clip(d.get(k), 300) for k in dkeep if d.get(k) not in (None, "", [])}
+            for k in ("evidence", "recommended_actions"):
+                if isinstance(d.get(k), list) and d[k]:
+                    diag[k] = [_clip(x, 200) for x in d[k][:4]]
+            if diag:
+                item["prahari_diagnosis"] = diag
+            return item
+
+        return {"open": len(rows), "items": [one(r) for r in rows[:30]]}
+
+    part("open_incidents", incidents)
+
+    def devices() -> dict:
+        rows = _rows(_request("/api/v1/devices"))
+        counts: dict[str, int] = {}
+        for r in rows:
+            k = str(r.get("state", "unknown")).lower()
+            counts[k] = counts.get(k, 0) + 1
+        keep = ("ip", "label", "hostname", "type_label", "vendor", "state", "latency_ms",
+                "loss_pct", "is_gateway")
+        bad = [r for r in rows if str(r.get("state", "")).lower() in ("down", "degraded")]
+        return {"total": len(rows), "by_state": counts, "down_or_degraded": [
+            {k: _clip(r.get(k)) for k in keep if r.get(k) not in (None, "", [])} for r in bad[:40]]}
+
+    part("devices", devices)
+
+    def site_rows() -> list:
+        out = []
+        for row in _rows(_request("/api/v1/sites"))[:40]:
+            _, why = _site_burden(row)
+            out.append({"name": row.get("name"), "kind": row.get("kind"), "online": row.get("online"),
+                        "minutes_since_report": int(row.get("age") or 0) // 60,
+                        "gateway": row.get("gateway"), "devices": row.get("devices"),
+                        "problems": why or "none"})
+        return out
+
+    part("sites", site_rows)
+    return ctx
+
+
+def _context_text(ctx: dict) -> str:
+    text = json.dumps(ctx, separators=(",", ":"), default=str)
+    if len(text) > CONTEXT_CHARS:
+        text = text[:CONTEXT_CHARS] + " ...(cut to fit; ask about one site or device for detail)"
+    return text
+
+
+def sarvam_chat(messages: list[dict]) -> str:
+    key = os.environ.get("SARVAM_API_KEY", "").strip()
+    if not key:
+        raise PrahariError("SARVAM_API_KEY is not set. Create a key at indus.sarvam.ai -> API Keys "
+                           "and set it in this window. Nothing was sent.")
+    body = json.dumps({"model": SARVAM_MODEL, "messages": messages, "max_tokens": 6000,
+                       "temperature": 0.2}).encode()
+    req = urllib.request.Request(SARVAM_URL, data=body, method="POST")
+    req.add_header("Content-Type", "application/json")
+    req.add_header("api-subscription-key", key)
+    try:
+        with urllib.request.urlopen(req, timeout=SARVAM_TIMEOUT) as resp:
+            doc = json.loads(resp.read().decode("utf-8", "replace"))
+    except urllib.error.HTTPError as e:
+        hint = {401: " The Sarvam key is wrong (real keys start sk_).",
+                403: " The Sarvam key is wrong or not allowed for this model.",
+                402: " The Sarvam account is out of credit.",
+                429: " Too many requests or out of credit; wait a minute."}.get(e.code, "")
+        raise PrahariError(f"Sarvam HTTP {e.code}.{hint}")
+    except urllib.error.URLError as e:
+        raise PrahariError(f"Cannot reach Sarvam ({e.reason}). This PC needs internet access to api.sarvam.ai.")
+    choice = (doc.get("choices") or [{}])[0]
+    answer = ((choice.get("message") or {}).get("content") or "").strip()
+    if not answer:
+        raise PrahariError("Sarvam returned no answer (it may have used its whole budget on reasoning). "
+                           "Ask a narrower question.")
+    return answer
+
+
+def cmd_ask(a: argparse.Namespace) -> int:
+    question = " ".join(a.question).strip()
+    history: list[dict] = []
+    chat = not question
+    if chat:
+        print(f"prahari_agent {VERSION} - ask Sarvam about {BASE}. Blank line or Ctrl+C quits.")
+    while True:
+        if chat:
+            try:
+                question = input("\nYou: ").strip()
+            except (EOFError, KeyboardInterrupt):
+                print()
+                return 0
+            if not question:
+                return 0
+        if not TOKEN:
+            print("PRAHARI_TOKEN is not set. Nothing was sent.", file=sys.stderr)
+            return 2
+        ctx = gather()
+        messages = [{"role": "system", "content": ASK_SYSTEM}] + history[-6:] + [
+            {"role": "user", "content": f"Prahari data now:\n{_context_text(ctx)}\n\nQuestion: {question}"}]
+        try:
+            answer = sarvam_chat(messages)
+        except PrahariError as e:
+            print(f"FAILED: {e}", file=sys.stderr)
+            if not chat:
+                return 1
+            continue
+        print(("\nSarvam: " if chat else "") + answer)
+        if not chat:
+            return 0
+        history += [{"role": "user", "content": question}, {"role": "assistant", "content": answer}]
+
+
 def cmd_docs(a: argparse.Namespace) -> int:
     if a.write:
         p = Path(a.write)
@@ -664,6 +842,9 @@ def main(argv: list[str] | None = None) -> int:
     sub.add_parser("serve", help="run the MCP connector over stdio (default)")
     sub.add_parser("check", help="verify reachability and token, print a summary")
 
+    kp = sub.add_parser("ask", help="answer a question from live data with Sarvam AI (no question: chat)")
+    kp.add_argument("question", nargs="*", help='e.g. "Is anything down?"')
+
     dp = sub.add_parser("docs", help="print this guide, or save it as markdown")
     dp.add_argument("--write", default="", help="write the guide to this path instead of printing it")
 
@@ -682,6 +863,8 @@ def main(argv: list[str] | None = None) -> int:
         return cmd_serve(a)
     if cmd == "check":
         return cmd_check(a)
+    if cmd == "ask":
+        return cmd_ask(a)
     if cmd == "snapshot":
         return cmd_snapshot(a)
     if cmd == "docs":

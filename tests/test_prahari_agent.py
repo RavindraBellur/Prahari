@@ -1,5 +1,6 @@
 """tools/prahari_agent.py against the real /api/v1 handler, with a stand-in scanner."""
 import asyncio
+import http.server
 import contextlib
 import csv
 import importlib.util
@@ -44,7 +45,9 @@ def branch(**over):
     return {"ts": int(time.time()), "health": {"down": 0, "degraded": 0}, "gateway": "up", **over}
 
 
-class AgentAgainstConsole(FreshDB):
+class _Console(FreshDB):
+    """A real console handler on a free port, with this agent pointed at it."""
+
     def setUp(self):
         super().setUp()
         self._reset_cache()
@@ -67,6 +70,9 @@ class AgentAgainstConsole(FreshDB):
     def _reset_cache():
         sites._OVERVIEW_CACHE.update(ts=0.0, rows=None)
 
+
+
+class AgentAgainstConsole(_Console):
     def summary(self):
         return agent.summarise({}, [], agent._request("/api/v1/sites"))
 
@@ -123,6 +129,89 @@ class AgentAgainstConsole(FreshDB):
             doc = self.call("prahari_health")
         self.assertFalse(doc["ok"])
         self.assertIn("cannot reach", doc["error"])
+
+
+
+class FakeSarvam(http.server.BaseHTTPRequestHandler):
+    seen = []
+    reply = {"choices": [{"message": {"content": "10.0.0.55 is down.", "reasoning_content": "..."}}]}
+    status = 200
+
+    def do_POST(self):
+        body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+        FakeSarvam.seen.append({"key": self.headers.get("api-subscription-key"), "body": body})
+        data = json.dumps(FakeSarvam.reply).encode()
+        self.send_response(FakeSarvam.status)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(data)))
+        self.end_headers()
+        self.wfile.write(data)
+
+    def log_message(self, *a):
+        pass
+
+
+class AskWithSarvam(_Console):
+    def setUp(self):
+        super().setUp()
+        FakeSarvam.seen, FakeSarvam.status = [], 200
+        FakeSarvam.reply = {"choices": [{"message": {"content": "10.0.0.55 is down."}}]}
+        srv = http.server.HTTPServer(("127.0.0.1", 0), FakeSarvam)
+        threading.Thread(target=srv.serve_forever, daemon=True).start()
+        self.addCleanup(srv.server_close)
+        self.addCleanup(srv.shutdown)
+        p = mock.patch.object(agent, "SARVAM_URL", f"http://127.0.0.1:{srv.server_port}/v1/chat/completions")
+        p.start()
+        self.addCleanup(p.stop)
+        p = mock.patch.dict(os.environ, {"SARVAM_API_KEY": "sk_test"})
+        p.start()
+        self.addCleanup(p.stop)
+
+    def ask(self, *question):
+        out, err = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            code = agent.cmd_ask(Namespace(question=list(question)))
+        return code, out.getvalue(), err.getvalue()
+
+    def test_answer_comes_from_live_data_and_the_token_stays_home(self):
+        self.store.save_branch("Hotel B", branch(gateway="down"))
+        code, out, _ = self.ask("Is", "anything down?")
+        self.assertEqual((code, out.strip()), (0, "10.0.0.55 is down."))
+        sent = FakeSarvam.seen[0]
+        self.assertEqual(sent["key"], "sk_test")
+        text = json.dumps(sent["body"])
+        self.assertIn("Question: Is anything down?", text)
+        self.assertIn("10.0.0.55", text)
+        self.assertIn("Hotel B", text)
+        self.assertIn("gateway down", text)
+        self.assertNotIn(agent.TOKEN, text)
+        self.assertNotIn("nsk_", text)
+
+    def test_missing_key_sends_nothing(self):
+        with mock.patch.dict(os.environ, {"SARVAM_API_KEY": ""}):
+            code, _, err = self.ask("hi")
+        self.assertEqual(code, 1)
+        self.assertIn("SARVAM_API_KEY is not set", err)
+        self.assertEqual(FakeSarvam.seen, [])
+
+    def test_out_of_credit_is_explained(self):
+        FakeSarvam.status = 402
+        code, _, err = self.ask("hi")
+        self.assertEqual(code, 1)
+        self.assertIn("out of credit", err)
+        self.assertNotIn("sk_test", err)
+
+    def test_reasoning_only_reply_is_not_shown_as_an_answer(self):
+        FakeSarvam.reply = {"choices": [{"message": {"content": None, "reasoning_content": "thinking"}}]}
+        code, out, err = self.ask("hi")
+        self.assertEqual((code, out), (1, ""))
+        self.assertIn("no answer", err)
+
+    def test_unreachable_console_is_told_to_sarvam_not_hidden(self):
+        with mock.patch.object(agent, "BASE", "http://127.0.0.1:9"):
+            self.ask("hi")
+        text = json.dumps(FakeSarvam.seen[0]["body"])
+        self.assertIn("cannot reach", text)
 
 
 if __name__ == "__main__":
